@@ -1,0 +1,14 @@
+1) Conectar este repositório na Netlify via deploy por Git.
+2) Em Site configuration > Environment variables, cadastrar:
+   - GITHUB_TOKEN
+   - GITHUB_OWNER
+   - GITHUB_REPO
+   - GITHUB_BRANCH
+   - DB_FILE_PATH (opcional; padrão: data/hextra.sqlite)
+3) Publicar usando a branch main.
+4) O frontend carrega o SQLite online pela Function db-load.
+5) Toda alteração é sincronizada automaticamente pela Function db-save.
+6) Se desejar, o arquivo local de contingência continua em data/hextra.sqlite.
+
+Observação: este modelo usa SQLite versionado no GitHub como persistência online.
+Para uso com múltiplos usuários simultâneos, depois vale migrar para Netlify Database/Postgres.

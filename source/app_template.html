@@ -1,0 +1,2425 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>H.Extra PM — Sistema de Gestão de Hora Extra</title>
+
+<!-- sql.js (SQLite no navegador) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-wasm.js"></script>
+<!-- Chart.js para gráficos -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<!-- jsPDF + AutoTable para relatórios PDF -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<!-- SheetJS para Excel -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+:root{
+  --bg-0:#0f172a;
+  --bg-1:#111827;
+  --bg-2:#1e293b;
+  --bg-3:#334155;
+  --line:#27324a;
+  --text:#e2e8f0;
+  --muted:#94a3b8;
+  --primary:#3b82f6;
+  --primary-2:#2563eb;
+  --accent:#06b6d4;
+  --green:#10b981;
+  --amber:#f59e0b;
+  --red:#ef4444;
+  --purple:#8b5cf6;
+  --pink:#ec4899;
+  --shadow:0 10px 25px -10px rgba(0,0,0,.55);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg-0);color:var(--text);min-height:100vh}
+body{background:radial-gradient(1200px 600px at 10% -10%,#1e3a8a40 0,transparent 50%),radial-gradient(900px 500px at 100% 0%,#06b6d440 0,transparent 50%),var(--bg-0)}
+
+/* ===== Layout ===== */
+.app{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+.sidebar{background:linear-gradient(180deg,#0b1224 0%,#0f172a 100%);border-right:1px solid var(--line);padding:24px 16px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:32px;padding:8px}
+.brand-icon{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#06b6d4);display:flex;align-items:center;justify-content:center;font-weight:800;color:#fff;font-size:18px;box-shadow:var(--shadow)}
+.brand-name{font-weight:800;font-size:17px;letter-spacing:.3px}
+.brand-sub{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav-item{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:10px;cursor:pointer;color:var(--muted);font-weight:500;font-size:14px;transition:all .15s;border:1px solid transparent}
+.nav-item:hover{background:#1f2a44;color:var(--text)}
+.nav-item.active{background:linear-gradient(135deg,#1e40af33,#06b6d422);color:#fff;border-color:#3b82f655}
+.nav-item .ico{width:18px;text-align:center}
+.nav-section{font-size:10px;text-transform:uppercase;color:var(--muted);letter-spacing:1.5px;margin:18px 8px 8px;font-weight:700}
+
+.main{padding:24px 32px;overflow-x:hidden}
+.topbar{display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;gap:16px;flex-wrap:wrap}
+.page-title{font-size:24px;font-weight:800;margin:0}
+.page-sub{color:var(--muted);font-size:13px;margin-top:4px}
+.topbar-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:9px;border:1px solid var(--line);background:var(--bg-2);color:var(--text);font-weight:600;font-size:13px;cursor:pointer;transition:all .15s;font-family:inherit}
+.btn:hover{background:var(--bg-3);border-color:#475569}
+.btn-primary{background:linear-gradient(135deg,#3b82f6,#2563eb);border-color:transparent;color:#fff}
+.btn-primary:hover{filter:brightness(1.1)}
+.btn-success{background:linear-gradient(135deg,#10b981,#059669);border-color:transparent;color:#fff}
+.btn-danger{background:linear-gradient(135deg,#ef4444,#dc2626);border-color:transparent;color:#fff}
+.btn-ghost{background:transparent}
+.btn-sm{padding:6px 10px;font-size:12px;border-radius:7px}
+.btn-icon{padding:8px;width:34px;height:34px;justify-content:center}
+
+/* ===== Cards ===== */
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:24px}
+.kpi{background:linear-gradient(135deg,var(--bg-2),var(--bg-1));border:1px solid var(--line);border-radius:14px;padding:18px 20px;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+.kpi::before{content:"";position:absolute;top:0;right:0;width:80px;height:80px;border-radius:50%;background:var(--accent-color,#3b82f6);opacity:.15;transform:translate(30%,-30%);filter:blur(15px)}
+.kpi .label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:1px;font-weight:600}
+.kpi .value{font-size:30px;font-weight:800;margin:6px 0 4px;color:#fff}
+.kpi .delta{font-size:12px;color:var(--muted)}
+.kpi .ico{position:absolute;top:18px;right:18px;width:38px;height:38px;border-radius:10px;background:var(--accent-color,#3b82f6);display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;box-shadow:0 8px 16px -4px var(--accent-color,#3b82f6)}
+
+.card{background:linear-gradient(135deg,var(--bg-2),var(--bg-1));border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow);margin-bottom:20px}
+.card-title{font-size:15px;font-weight:700;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+.card-sub{font-size:12px;color:var(--muted);margin-bottom:16px}
+.row-2{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.row-3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+@media (max-width:1100px){.row-2,.row-3{grid-template-columns:1fr}}
+
+/* ===== Forms ===== */
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.field{display:flex;flex-direction:column;gap:6px}
+.field label{font-size:12px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+.field input,.field select,.field textarea{padding:10px 12px;border-radius:8px;border:1px solid var(--line);background:#0b1224;color:var(--text);font-size:14px;font-family:inherit;transition:border-color .15s}
+.field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px #3b82f633}
+.field input[type=number]{appearance:textfield}
+
+/* ===== Tabela ===== */
+.table-wrap{background:var(--bg-2);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.table-toolbar{display:flex;gap:10px;padding:14px;border-bottom:1px solid var(--line);align-items:center;flex-wrap:wrap;background:#101a30}
+.search-input{flex:1;min-width:200px;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:#0b1224;color:var(--text);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+thead th{text-align:left;padding:12px 14px;background:#101a30;color:var(--muted);font-weight:700;font-size:11px;text-transform:uppercase;letter-spacing:1px;border-bottom:1px solid var(--line);position:sticky;top:0;cursor:pointer;user-select:none}
+thead th:hover{color:var(--text)}
+thead th.sort-asc::after{content:" ↑";color:var(--primary)}
+thead th.sort-desc::after{content:" ↓";color:var(--primary)}
+tbody td{padding:11px 14px;border-bottom:1px solid #1f2a44;color:var(--text)}
+tbody tr{transition:background .1s}
+tbody tr:hover{background:#1c2541}
+.actions-col{display:flex;gap:6px}
+.empty{text-align:center;padding:40px;color:var(--muted)}
+
+.badge{display:inline-block;padding:3px 9px;border-radius:6px;font-size:11px;font-weight:600;background:#3b82f622;color:#93c5fd;border:1px solid #3b82f655}
+.badge-green{background:#10b98122;color:#6ee7b7;border-color:#10b98155}
+.badge-amber{background:#f59e0b22;color:#fcd34d;border-color:#f59e0b55}
+.badge-purple{background:#8b5cf622;color:#c4b5fd;border-color:#8b5cf655}
+.badge-pink{background:#ec489922;color:#f9a8d4;border-color:#ec489955}
+
+.pagination{display:flex;justify-content:space-between;align-items:center;padding:12px 14px;background:#101a30;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.page-btns{display:flex;gap:6px}
+
+/* ===== Modal ===== */
+.modal-overlay{position:fixed;inset:0;background:rgba(2,6,23,.75);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;z-index:100;padding:20px}
+.modal-overlay.show{display:flex}
+.modal{background:linear-gradient(135deg,var(--bg-2),var(--bg-1));border:1px solid var(--line);border-radius:14px;width:100%;max-width:720px;max-height:90vh;overflow-y:auto;box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
+.modal-head{display:flex;justify-content:space-between;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
+.modal-title{font-size:17px;font-weight:700;margin:0}
+.modal-close{background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer;padding:0;width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:6px}
+.modal-close:hover{background:var(--bg-3);color:var(--text)}
+.modal-body{padding:22px}
+.modal-foot{display:flex;justify-content:flex-end;gap:10px;padding:16px 22px;border-top:1px solid var(--line);background:#101a30}
+
+/* ===== Toast ===== */
+.toast{position:fixed;bottom:24px;right:24px;padding:14px 18px;border-radius:10px;background:var(--bg-2);border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:600;z-index:200;box-shadow:0 20px 40px -10px rgba(0,0,0,.6);transform:translateY(20px);opacity:0;transition:all .25s;display:flex;align-items:center;gap:10px}
+.toast.show{transform:translateY(0);opacity:1}
+.toast.success{border-color:#10b98155}
+.toast.error{border-color:#ef444455}
+
+/* ===== Loading ===== */
+.loading{position:fixed;inset:0;background:var(--bg-0);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:1000}
+.spinner{width:48px;height:48px;border:4px solid #1f2a44;border-top-color:var(--primary);border-radius:50%;animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{margin-top:16px;color:var(--muted);font-size:14px}
+
+.page{display:none}
+.page.active{display:block;animation:fadein .25s}
+@keyframes fadein{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tab{padding:10px 16px;cursor:pointer;color:var(--muted);font-weight:600;font-size:13px;border-bottom:2px solid transparent;transition:all .15s}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary)}
+
+.summary-row{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.summary-pill{background:#0b1224;border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px}
+.summary-pill b{color:var(--primary);margin-left:6px}
+
+.chart-box{position:relative;width:100%;height:300px}
+.chart-box canvas{width:100%!important;height:100%!important}
+
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:fixed;left:-280px;width:260px;z-index:50;transition:left .25s}
+  .sidebar.open{left:0}
+  .menu-toggle{display:flex}
+}
+.menu-toggle{display:none}
+
+/* scrollbar */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:var(--bg-1)}
+::-webkit-scrollbar-thumb{background:#334155;border-radius:5px}
+::-webkit-scrollbar-thumb:hover{background:#475569}
+</style>
+</head>
+<body>
+
+<div id="loading" class="loading">
+  <div class="spinner"></div>
+  <div class="loading-text">Carregando banco de dados...</div>
+</div>
+
+<div class="app">
+
+  <!-- ===================== SIDEBAR ===================== -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-icon">H+</div>
+      <div>
+        <div class="brand-name">H.Extra PM</div>
+        <div class="brand-sub">Gestão de Escala</div>
+      </div>
+    </div>
+
+    <div class="nav-section">Principal</div>
+    <nav class="nav">
+      <div class="nav-item active" data-page="dashboard"><span class="ico">📊</span> Dashboard</div>
+      <div class="nav-item" data-page="escala"><span class="ico">🎯</span> Escala de Eventos</div>
+      <div class="nav-item" data-page="gerarescala"><span class="ico">📋</span> Gerar Escala</div>
+    </nav>
+
+    <div class="nav-section">Cadastros</div>
+    <nav class="nav">
+      <div class="nav-item" data-page="efetivo"><span class="ico">👮</span> Efetivo PM</div>
+      <div class="nav-item" data-page="opm"><span class="ico">🏛️</span> OPMs</div>
+      <div class="nav-item" data-page="evento"><span class="ico">📅</span> Eventos</div>
+    </nav>
+
+    <div class="nav-section">Análise</div>
+    <nav class="nav">
+      <div class="nav-item" data-page="relatorio"><span class="ico">📈</span> Relatórios</div>
+      <div class="nav-item" data-page="sql"><span class="ico">💻</span> SQL Console</div>
+    </nav>
+
+    <div class="nav-section">Sistema</div>
+    <nav class="nav">
+      <div class="nav-item" data-page="backup"><span class="ico">💾</span> Backup / Restore</div>
+    </nav>
+  </aside>
+
+  <!-- ===================== MAIN ===================== -->
+  <main class="main">
+
+    <!-- ===== DASHBOARD ===== -->
+    <section class="page active" id="page-dashboard">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">📊 Dashboard</h1>
+          <div class="page-sub">Visão geral do efetivo, unidades e eventos</div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn" onclick="App.refresh()">🔄 Atualizar</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid" id="kpi-grid"></div>
+
+      <div class="row-2">
+        <div class="card">
+          <div class="card-title">🏛️ OPMs Alocadas por Evento</div>
+          <div class="card-sub">Número de unidades operacionais alocadas em cada evento</div>
+          <div class="chart-box"><canvas id="chart-opm-evento"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">👮 Policiais Escalados por Evento</div>
+          <div class="card-sub">Total de servidores lançados na escala de cada evento</div>
+          <div class="chart-box"><canvas id="chart-pol-evento"></canvas></div>
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div class="card">
+          <div class="card-title">⏱️ Horas Extras por Evento</div>
+          <div class="card-sub">Comparação de carga horária diurna e noturna por evento</div>
+          <div class="chart-box"><canvas id="chart-ch-evento"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-title">📅 Eventos Cadastrados</div>
+          <div class="card-sub">Lista dos eventos com OPMs e policiais alocados</div>
+          <div id="evt-list" style="max-height:300px;overflow-y:auto"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== ESCALA ===== -->
+    <section class="page" id="page-escala">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">🎯 Escala de Eventos</h1>
+          <div class="page-sub">Cadastre eventos, aloque OPMs e lance horas dos policiais escalados</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">1️⃣ Selecione o Evento</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Evento</label>
+            <select id="esc-evento" onchange="Escala.onEventoChange()"></select>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn btn-primary" onclick="Evento.openModal()">+ Novo Evento</button>
+          </div>
+        </div>
+        <div id="esc-evento-info" class="summary-row" style="margin-top:16px"></div>
+      </div>
+
+      <div class="card" id="esc-opm-card" style="display:none">
+        <div class="card-title">2️⃣ OPMs Alocadas no Evento</div>
+        <div class="card-sub">Adicione as unidades que participarão deste evento</div>
+        <div class="form-grid">
+          <div class="field">
+            <label>Adicionar OPM</label>
+            <select id="esc-opm-select"></select>
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn btn-success" onclick="Escala.addOpmEvento()">+ Alocar OPM</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="margin-top:14px">
+          <table>
+            <thead><tr><th>Sigla</th><th>Unidade</th><th>Município</th><th>Policiais Escalados</th><th>CH Total</th><th></th></tr></thead>
+            <tbody id="esc-opm-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="esc-policial-card" style="display:none">
+        <div class="card-title" id="esc-policial-title">3️⃣ Lançamento de Horas — Policiais Escalados</div>
+        <div class="card-sub">Adicione policiais e informe a carga horária diurna e noturna</div>
+
+        <div class="form-grid">
+          <div class="field" style="grid-column:span 2">
+            <label>Buscar Policial (matrícula ou nome)</label>
+            <input type="text" id="esc-pol-search" placeholder="Digite parte do nome ou matrícula..." oninput="Escala.searchPolicial()" />
+            <div id="esc-pol-results" style="background:#0b1224;border:1px solid var(--line);border-radius:8px;max-height:180px;overflow-y:auto;display:none"></div>
+          </div>
+          <div class="field">
+            <label>Data do Serviço</label>
+            <input type="date" id="esc-data" />
+          </div>
+          <div class="field">
+            <label>CH Diurna</label>
+            <input type="number" id="esc-ch-d" step="0.5" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label>CH Noturna</label>
+            <input type="number" id="esc-ch-n" step="0.5" min="0" value="0" />
+          </div>
+          <div class="field">
+            <label>&nbsp;</label>
+            <button class="btn btn-success" onclick="Escala.addPolicial()">+ Lançar</button>
+          </div>
+        </div>
+        <input type="hidden" id="esc-pol-mat" />
+        <input type="hidden" id="esc-pol-nome" />
+
+        <div class="summary-row" style="margin-top:16px" id="esc-pol-summary"></div>
+
+        <div class="table-wrap" style="margin-top:14px">
+          <table>
+            <thead><tr><th>Matrícula</th><th>Nome</th><th>Posto/Grad</th><th>Data</th><th>CH Diurna</th><th>CH Noturna</th><th>Total</th><th></th></tr></thead>
+            <tbody id="esc-pol-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== GERAR ESCALA ===== -->
+    <section class="page" id="page-gerarescala">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">📋 Gerar Escala de Serviço</h1>
+          <div class="page-sub">Monte uma escala oficial de operação e exporte em PDF no padrão PMBA</div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn" onclick="GerarEscala.salvarJson()">💾 Salvar Rascunho</button>
+          <input type="file" id="ge-load-file" accept=".json" style="display:none" onchange="GerarEscala.carregarJson(event)" />
+          <button class="btn" onclick="document.getElementById('ge-load-file').click()">📂 Abrir Rascunho</button>
+          <button class="btn btn-primary" onclick="GerarEscala.preview()">👁 Visualizar</button>
+          <button class="btn btn-success" onclick="GerarEscala.exportPdf()">📄 Exportar PDF</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">🎯 Cabeçalho da Operação</div>
+        <div class="form-grid">
+          <div class="field" style="grid-column:span 2"><label>Nome da Operação *</label>
+            <input id="ge-nome" placeholder="Ex.: OPERAÇÃO COMANDO PRESENTE MAIO" /></div>
+          <div class="field"><label>NAED Nº *</label>
+            <input id="ge-naed" placeholder="Ex.: 985/04/2026" /></div>
+          <div class="field"><label>Data Início</label><input type="date" id="ge-ini" /></div>
+          <div class="field"><label>Data Fim</label><input type="date" id="ge-fim" /></div>
+          <div class="field"><label>Responsável pela Escala</label>
+            <input id="ge-resp-nome" placeholder="Ex.: CARLOS AUGUSTO FERREIRA DIAS - Ten Cel PM" /></div>
+          <div class="field"><label>Cargo / Função do Responsável</label>
+            <input id="ge-resp-cargo" placeholder="Ex.: CHEFE DO CPODE" value="CHEFE DO CPODE" /></div>
+          <div class="field" style="grid-column:span 2"><label>Observações</label>
+            <textarea id="ge-obs" rows="3" placeholder="Ex.: Obs: O efetivo empregado na Festa de Itaguaçu deverá atentar-se aos horários estabelecidos..."></textarea></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">📥 Pré-popular a partir de evento cadastrado (opcional)</div>
+        <div class="card-sub">Escolha um evento e o sistema cria automaticamente os dias da escala com os policiais já lançados</div>
+        <div class="form-grid">
+          <div class="field"><label>Evento</label><select id="ge-import-evento"></select></div>
+          <div class="field"><label>Horário padrão</label><input id="ge-import-horario" value="19H ÀS 03H" /></div>
+          <div class="field"><label>&nbsp;</label>
+            <button class="btn btn-primary" onclick="GerarEscala.importarDeEvento()">⤵️ Importar</button></div>
+        </div>
+      </div>
+
+      <div class="topbar" style="margin-top:8px">
+        <div><h2 style="margin:0;font-size:18px;font-weight:700">📆 Dias da Escala</h2></div>
+        <div class="topbar-actions">
+          <button class="btn btn-success" onclick="GerarEscala.addDia()">+ Adicionar Dia</button>
+          <button class="btn btn-danger" onclick="GerarEscala.limpar()">🗑 Limpar Tudo</button>
+        </div>
+      </div>
+      <div id="ge-dias"></div>
+
+      <!-- Container de pré-visualização -->
+      <div class="card" id="ge-preview-card" style="display:none">
+        <div class="card-title">👁 Pré-visualização (estilo PMBA)</div>
+        <div id="ge-preview" style="background:#fff;color:#111;padding:24px;border-radius:8px;font-family:Arial,sans-serif;max-height:760px;overflow-y:auto"></div>
+      </div>
+    </section>
+
+    <!-- ===== EFETIVO ===== -->
+    <section class="page" id="page-efetivo">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">👮 Efetivo PM</h1>
+          <div class="page-sub" id="efetivo-count">Carregando...</div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary" onclick="Efetivo.openModal()">+ Novo Policial</button>
+          <button class="btn" onclick="Efetivo.exportCsv()">⬇ CSV</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <div class="table-toolbar">
+          <input type="text" class="search-input" id="ef-search" placeholder="🔍 Buscar por matrícula, nome..." oninput="Efetivo.render()" />
+          <select id="ef-filter-cargo" onchange="Efetivo.render()" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:#0b1224;color:var(--text)"></select>
+          <select id="ef-filter-opm" onchange="Efetivo.render()" style="padding:9px;border-radius:8px;border:1px solid var(--line);background:#0b1224;color:var(--text)"></select>
+        </div>
+        <div style="max-height:600px;overflow-y:auto">
+          <table>
+            <thead>
+              <tr>
+                <th data-sort="Matricula">Matrícula</th>
+                <th data-sort="Nome">Nome</th>
+                <th data-sort="Cargo">Posto/Grad</th>
+                <th data-sort="OpmId">OPM</th>
+                <th>Situação</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="ef-tbody"></tbody>
+          </table>
+        </div>
+        <div class="pagination">
+          <span id="ef-info"></span>
+          <div class="page-btns">
+            <button class="btn btn-sm" onclick="Efetivo.prevPage()">◀ Anterior</button>
+            <button class="btn btn-sm" onclick="Efetivo.nextPage()">Próxima ▶</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== OPM ===== -->
+    <section class="page" id="page-opm">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">🏛️ OPMs — Unidades</h1>
+          <div class="page-sub" id="opm-count"></div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary" onclick="OPM.openModal()">+ Nova OPM</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <div class="table-toolbar">
+          <input type="text" class="search-input" id="opm-search" placeholder="🔍 Buscar por sigla, descrição, município..." oninput="OPM.render()" />
+        </div>
+        <table>
+          <thead><tr><th>ID</th><th>Sigla</th><th>Descrição</th><th>Município</th><th>Comandante</th><th>Efetivo</th><th></th></tr></thead>
+          <tbody id="opm-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ===== EVENTO ===== -->
+    <section class="page" id="page-evento">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">📅 Eventos</h1>
+          <div class="page-sub" id="evt-count"></div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-primary" onclick="Evento.openModal()">+ Novo Evento</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>ID</th><th>Descrição</th><th>Início</th><th>Fim</th><th>OPMs Alocadas</th><th>Policiais</th><th>CH Total</th><th></th></tr></thead>
+          <tbody id="evt-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- (Página Cargos removida — dados continuam disponíveis via joins) -->
+
+    <!-- ===== RELATORIO ===== -->
+    <section class="page" id="page-relatorio">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">📈 Relatórios — Escala de Hora Extra</h1>
+          <div class="page-sub">Geração oficial de relatórios em PDF e Excel — horas somadas por policial</div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <div class="tab active" data-rep="rep-evento" onclick="Relatorio.show('rep-evento')">📅 Por Evento / OPM</div>
+        <div class="tab" data-rep="rep-periodo" onclick="Relatorio.show('rep-periodo')">📆 Por Período</div>
+        <div class="tab" data-rep="rep-analitico" onclick="Relatorio.show('rep-analitico')">📊 Analítico</div>
+      </div>
+
+      <!-- ============ POR EVENTO ============ -->
+      <div id="rep-evento" class="rep-pane">
+        <div class="card">
+          <div class="card-title">Relatório de Escala — Por Evento e OPM</div>
+          <div class="card-sub">Gera o relatório oficial no padrão da PMBA com cabeçalho, tabela de policiais escalados e totais. As horas são somadas por policial caso ele apareça mais de uma vez.</div>
+          <div class="form-grid">
+            <div class="field"><label>Evento *</label><select id="rep-ev-evento"></select></div>
+            <div class="field"><label>OPM (todas se vazio)</label><select id="rep-ev-opm"><option value="">Todas as OPMs do evento</option></select></div>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" onclick="Relatorio.preview('evento')">👁 Visualizar</button>
+            <button class="btn btn-success" onclick="Relatorio.exportPdf('evento')">📄 Exportar PDF</button>
+            <button class="btn" onclick="Relatorio.exportXls('evento')" style="background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border-color:transparent">📊 Exportar Excel</button>
+          </div>
+        </div>
+        <div class="card" id="rep-ev-preview-card" style="display:none">
+          <div class="card-title">Pré-visualização</div>
+          <div id="rep-ev-preview"></div>
+        </div>
+      </div>
+
+      <!-- ============ POR PERIODO ============ -->
+      <div id="rep-periodo" class="rep-pane" style="display:none">
+        <div class="card">
+          <div class="card-title">Relatório por Período</div>
+          <div class="card-sub">Soma todas as horas extras lançadas para cada policial dentro do período informado, considerando todos os eventos. Útil para folha de pagamento.</div>
+          <div class="form-grid">
+            <div class="field"><label>Data Início</label><input type="date" id="rep-pe-ini" /></div>
+            <div class="field"><label>Data Fim</label><input type="date" id="rep-pe-fim" /></div>
+            <div class="field"><label>OPM (filtrar)</label><select id="rep-pe-opm"><option value="">Todas as OPMs</option></select></div>
+          </div>
+          <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn btn-primary" onclick="Relatorio.preview('periodo')">👁 Visualizar</button>
+            <button class="btn btn-success" onclick="Relatorio.exportPdf('periodo')">📄 Exportar PDF</button>
+            <button class="btn" onclick="Relatorio.exportXls('periodo')" style="background:linear-gradient(135deg,#16a34a,#15803d);color:#fff;border-color:transparent">📊 Exportar Excel</button>
+          </div>
+        </div>
+        <div class="card" id="rep-pe-preview-card" style="display:none">
+          <div class="card-title">Pré-visualização</div>
+          <div id="rep-pe-preview"></div>
+        </div>
+      </div>
+
+      <!-- ============ ANALITICO ============ -->
+      <div id="rep-analitico" class="rep-pane" style="display:none">
+        <div class="row-2">
+          <div class="card">
+            <div class="card-title">Efetivo por Posto / Graduação</div>
+            <div class="table-wrap"><table><thead><tr><th>Posto/Graduação</th><th>Tipo</th><th>Qtd</th><th>%</th></tr></thead><tbody id="rep-cargo-body"></tbody></table></div>
+          </div>
+          <div class="card">
+            <div class="card-title">Efetivo por OPM</div>
+            <div class="table-wrap"><table><thead><tr><th>Sigla</th><th>OPM</th><th>Município</th><th>Efetivo</th></tr></thead><tbody id="rep-opm-body"></tbody></table></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Efetivo por Município</div>
+          <div class="table-wrap"><table><thead><tr><th>Município</th><th>Região</th><th>OPMs</th><th>Efetivo</th></tr></thead><tbody id="rep-mun-body"></tbody></table></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SQL CONSOLE ===== -->
+    <section class="page" id="page-sql">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">💻 SQL Console</h1>
+          <div class="page-sub">Execute consultas SQL diretamente no banco (somente SELECT recomendado)</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="field">
+          <label>Consulta SQL</label>
+          <textarea id="sql-input" rows="6" style="font-family:'Courier New',monospace;font-size:13px;background:#0b1224;border:1px solid var(--line);border-radius:8px;color:var(--text);padding:10px">SELECT c.PostoGrad, COUNT(*) AS qtd
+FROM tbEfetivoPM e
+JOIN tbCargo c ON c.CargoId = e.Cargo
+GROUP BY c.PostoGrad
+ORDER BY qtd DESC;</textarea>
+        </div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-primary" onclick="SQL.run()">▶ Executar</button>
+          <button class="btn" onclick="SQL.example(1)">📝 Top 10 OPMs</button>
+          <button class="btn" onclick="SQL.example(2)">📝 Oficiais</button>
+          <button class="btn" onclick="SQL.example(3)">📝 Por Município</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Resultados</div>
+        <div id="sql-out" style="overflow-x:auto"></div>
+      </div>
+    </section>
+
+    <!-- ===== BACKUP ===== -->
+    <section class="page" id="page-backup">
+      <div class="topbar">
+        <div>
+          <h1 class="page-title">💾 Backup / Restore</h1>
+          <div class="page-sub">Salve ou restaure o banco de dados completo</div>
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="card">
+          <div class="card-title">⬇ Exportar Banco</div>
+          <div class="card-sub">Baixa o arquivo SQLite atual com todas as alterações</div>
+          <button class="btn btn-primary" onclick="Backup.download()">📥 Baixar hextra.sqlite</button>
+        </div>
+        <div class="card">
+          <div class="card-title">⬆ Importar Banco</div>
+          <div class="card-sub">Carrega um arquivo SQLite previamente exportado (substitui dados atuais)</div>
+          <input type="file" id="backup-file" accept=".sqlite,.db" style="margin-top:6px" />
+          <button class="btn btn-success" onclick="Backup.upload()" style="margin-top:10px">⬆ Restaurar</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">ℹ️ Sobre o Sistema</div>
+        <div class="card-sub">Aplicativo gerado a partir do Microsoft Access "Aplicativo H.Extra.mdb"</div>
+        <ul style="color:var(--muted);font-size:13px;line-height:1.8;margin:0;padding-left:20px">
+          <li>Banco SQLite carregado em memória — todas as alterações são feitas localmente no seu navegador</li>
+          <li>Para persistir alterações, use <b>Exportar Banco</b> e guarde o arquivo .sqlite</li>
+          <li>Para restaurar, use <b>Importar Banco</b> em uma próxima sessão</li>
+          <li>Compatível com qualquer navegador moderno — funciona <b>100% offline</b></li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ===== Modal genérico ===== -->
+<div class="modal-overlay" id="modal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 class="modal-title" id="modal-title">Título</h3>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-foot">
+      <button class="btn" onclick="closeModal()">Cancelar</button>
+      <button class="btn btn-primary" id="modal-save">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- ============== JAVASCRIPT ============== -->
+<script>
+/* ===== Banco de dados embutido ===== */
+const DB_BASE64 = "__DB_BASE64__";
+const LOGO_PMBA_B64 = "__LOGO_BASE64__";
+
+let SQL, db;
+let currentPage = "dashboard";
+
+/* ===== Helpers ===== */
+function $(id){return document.getElementById(id)}
+function toast(msg, type){
+  const t = $("toast"); t.textContent = msg;
+  t.className = "toast show " + (type||"success");
+  setTimeout(()=>t.classList.remove("show"), 2400);
+}
+function escapeHtml(s){
+  if (s === null || s === undefined) return "";
+  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function exec(sql, params){
+  const stmt = db.prepare(sql);
+  if (params) stmt.bind(params);
+  const rows = [];
+  while (stmt.step()) rows.push(stmt.getAsObject());
+  stmt.free();
+  return rows;
+}
+function run(sql, params){
+  db.run(sql, params || []);
+}
+function openModal(title, bodyHtml, onSave){
+  $("modal-title").textContent = title;
+  $("modal-body").innerHTML = bodyHtml;
+  $("modal").classList.add("show");
+  $("modal-save").onclick = onSave;
+}
+function closeModal(){ $("modal").classList.remove("show"); }
+function confirm2(msg){ return window.confirm(msg); }
+
+/* ===== Inicialização ===== */
+async function init(){
+  try {
+    SQL = await initSqlJs({ locateFile: f => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/${f}` });
+    const bin = Uint8Array.from(atob(DB_BASE64), c => c.charCodeAt(0));
+    db = new SQL.Database(bin);
+    run("PRAGMA foreign_keys = ON");
+    migrateSchema();
+    document.getElementById("loading").style.display = "none";
+    bindNav();
+    Dashboard.render();
+  } catch (e) {
+    console.error(e);
+    document.getElementById("loading").innerHTML = `<div style="color:#ef4444;font-size:15px">Erro ao carregar banco: ${e.message}</div>`;
+  }
+}
+// Migrações não-destrutivas no schema (executado em todo db open: import e DB original)
+function migrateSchema(){
+  try {
+    const info = exec("PRAGMA table_info(tbEscala)");
+    const colNames = info.map(c => c.name);
+    const dataIsPk = info.some(c => c.name === "EscalaData" && c.pk > 0);
+
+    // 1) Se ainda não tem a coluna EscalaData, adiciona
+    if (!colNames.includes("EscalaData")){
+      run("ALTER TABLE tbEscala ADD COLUMN EscalaData TEXT");
+      console.log("[migration] tbEscala.EscalaData adicionada");
+      // Pré-popular registros antigos com a EventoDtaInicio do evento
+      run(`UPDATE tbEscala SET EscalaData = (
+             SELECT ev.EventoDtaInicio FROM tbOpmEvento oe
+             JOIN tbEvento ev ON ev.EventoId = oe.EventoId
+             WHERE oe.OpmEventoId = tbEscala.OpmEventoId
+           ) WHERE EscalaData IS NULL OR EscalaData = ''`);
+    }
+
+    // 2) Se EscalaData ainda não faz parte da chave primária, recriar tabela
+    //    (necessário para permitir o mesmo policial em datas diferentes do mesmo evento)
+    if (!dataIsPk){
+      run("PRAGMA foreign_keys = OFF");
+      run(`CREATE TABLE IF NOT EXISTS tbEscala_new (
+        OpmEventoId      INTEGER NOT NULL,
+        Matricula        TEXT NOT NULL,
+        EscalaCHDiurna   REAL DEFAULT 0,
+        EscalaCHNoturna  REAL DEFAULT 0,
+        EscalaData       TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (OpmEventoId, Matricula, EscalaData),
+        FOREIGN KEY (OpmEventoId) REFERENCES tbOpmEvento(OpmEventoId) ON DELETE CASCADE,
+        FOREIGN KEY (Matricula)   REFERENCES tbEfetivoPM(Matricula)
+      )`);
+      // Copia dados existentes (substitui NULL por string vazia para não quebrar PK)
+      run(`INSERT OR IGNORE INTO tbEscala_new (OpmEventoId, Matricula, EscalaCHDiurna, EscalaCHNoturna, EscalaData)
+           SELECT OpmEventoId, Matricula, EscalaCHDiurna, EscalaCHNoturna, COALESCE(EscalaData,'') FROM tbEscala`);
+      run("DROP TABLE tbEscala");
+      run("ALTER TABLE tbEscala_new RENAME TO tbEscala");
+      run("CREATE INDEX IF NOT EXISTS idx_escala_mat ON tbEscala(Matricula)");
+      run("PRAGMA foreign_keys = ON");
+      console.log("[migration] PK de tbEscala estendida para incluir EscalaData");
+    }
+  } catch(e){ console.warn("migration error:", e); }
+}
+
+function bindNav(){
+  // Map page-id -> initializer (bound to its module to preserve `this`)
+  const inits = {
+    dashboard:    () => Dashboard.render(),
+    escala:       () => Escala.init(),
+    gerarescala:  () => GerarEscala.init(),
+    efetivo:      () => Efetivo.init(),
+    opm:          () => OPM.init(),
+    evento:       () => Evento.init(),
+    relatorio:    () => Relatorio.init(),
+    sql:          () => {},
+    backup:       () => {}
+  };
+  document.querySelectorAll(".nav-item").forEach(it => {
+    it.addEventListener("click", () => {
+      const p = it.dataset.page;
+      document.querySelectorAll(".nav-item").forEach(x => x.classList.remove("active"));
+      it.classList.add("active");
+      document.querySelectorAll(".page").forEach(x => x.classList.remove("active"));
+      const pg = $("page-"+p);
+      if (pg) pg.classList.add("active");
+      currentPage = p;
+      const fn = inits[p];
+      if (fn) try { fn(); } catch(e){ console.error(e); toast("Erro ao carregar página: "+e.message,"error"); }
+    });
+  });
+}
+
+/* ===================== DASHBOARD ===================== */
+const Dashboard = {
+  charts: {},
+  render(){
+    const totEf = exec("SELECT COUNT(*) c FROM tbEfetivoPM")[0].c;
+    const totOpm = exec("SELECT COUNT(*) c FROM tbOPM")[0].c;
+    const totEvt = exec("SELECT COUNT(*) c FROM tbEvento")[0].c;
+    const totEsc = exec("SELECT COUNT(*) c FROM tbEscala")[0].c;
+    const chTot = exec("SELECT COALESCE(SUM(EscalaCHDiurna+EscalaCHNoturna),0) c FROM tbEscala")[0].c;
+    const totOf  = exec("SELECT COUNT(*) c FROM tbEfetivoPM e JOIN tbCargo c ON c.CargoId=e.Cargo WHERE c.TipoMilitar='OFICIAL'")[0].c;
+
+    $("kpi-grid").innerHTML = `
+      ${kpi("Efetivo Total", totEf.toLocaleString("pt-BR"), "👮", "#3b82f6")}
+      ${kpi("Oficiais",      totOf.toLocaleString("pt-BR"), "⭐", "#8b5cf6")}
+      ${kpi("OPMs",          totOpm,                       "🏛️", "#06b6d4")}
+      ${kpi("Eventos",       totEvt,                       "📅", "#10b981")}
+      ${kpi("Policiais Escalados", totEsc,                  "🎯", "#f59e0b")}
+      ${kpi("CH Total Lançada",    chTot+" h",              "⏱️", "#ec4899")}
+    `;
+
+    // ===== Gráficos por EVENTO =====
+    const evMetrics = exec(`
+      SELECT e.EventoId, e.EventoDesc,
+        (SELECT COUNT(*) FROM tbOpmEvento oe WHERE oe.EventoId = e.EventoId) opms,
+        (SELECT COUNT(*) FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId = es.OpmEventoId WHERE oe.EventoId = e.EventoId) pols,
+        (SELECT COALESCE(SUM(es.EscalaCHDiurna),0)  FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId = es.OpmEventoId WHERE oe.EventoId = e.EventoId) chd,
+        (SELECT COALESCE(SUM(es.EscalaCHNoturna),0) FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId = es.OpmEventoId WHERE oe.EventoId = e.EventoId) chn
+      FROM tbEvento e
+      ORDER BY e.EventoDtaInicio DESC
+      LIMIT 12
+    `);
+
+    if (evMetrics.length === 0){
+      // Estado vazio: limpa os 3 canvas e mostra mensagem nos cards
+      ["chart-opm-evento","chart-pol-evento","chart-ch-evento"].forEach(id => {
+        if (this.charts[id]){ this.charts[id].destroy(); delete this.charts[id]; }
+        const c = $(id);
+        if (c){
+          const ctx = c.getContext("2d");
+          ctx.clearRect(0,0,c.width,c.height);
+          ctx.fillStyle = "#94a3b8"; ctx.font = "14px Inter, sans-serif"; ctx.textAlign = "center";
+          ctx.fillText("Nenhum evento cadastrado", c.width/2, c.height/2);
+        }
+      });
+    } else {
+      const labels = evMetrics.map(r => r.EventoDesc);
+      // OPMs por evento
+      this.makeChart("chart-opm-evento", "bar",
+        labels, evMetrics.map(r => r.opms), "OPMs alocadas", "#8b5cf6");
+      // Policiais por evento
+      this.makeChart("chart-pol-evento", "bar",
+        labels, evMetrics.map(r => r.pols), "Policiais escalados", "#06b6d4");
+      // Horas Extras por evento (Diurnas + Noturnas em barras agrupadas)
+      this.makeStackedChart("chart-ch-evento", labels,
+        [
+          { label:"☀️ Diurnas", data: evMetrics.map(r => +r.chd || 0), color:"#f59e0b" },
+          { label:"🌙 Noturnas", data: evMetrics.map(r => +r.chn || 0), color:"#3b82f6" }
+        ]
+      );
+    }
+
+    // Eventos
+    const evts = exec(`
+      SELECT e.EventoId, e.EventoDesc, e.EventoDtaInicio, e.EventoDtaFim,
+        (SELECT COUNT(*) FROM tbOpmEvento oe WHERE oe.EventoId=e.EventoId) opms,
+        (SELECT COUNT(*) FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId=es.OpmEventoId WHERE oe.EventoId=e.EventoId) pols
+      FROM tbEvento e ORDER BY e.EventoDtaInicio DESC LIMIT 8
+    `);
+    $("evt-list").innerHTML = evts.length ? evts.map(e => `
+      <div style="display:flex;justify-content:space-between;align-items:center;padding:12px;border-radius:9px;background:#0b1224;border:1px solid var(--line);margin-bottom:8px">
+        <div>
+          <div style="font-weight:600">${escapeHtml(e.EventoDesc)}</div>
+          <div style="font-size:12px;color:var(--muted);margin-top:3px">${formatDateBr(e.EventoDtaInicio)} → ${formatDateBr(e.EventoDtaFim)}</div>
+        </div>
+        <div style="display:flex;gap:6px">
+          <span class="badge badge-purple">${e.opms} OPMs</span>
+          <span class="badge badge-green">${e.pols} policiais</span>
+        </div>
+      </div>
+    `).join("") : `<div class="empty">Nenhum evento cadastrado</div>`;
+  },
+  makeChart(id, type, labels, data, label, color){
+    const el = $(id); if (!el) return;
+    const ctx = el.getContext("2d");
+    if (this.charts[id]) this.charts[id].destroy();
+    const isDoughnut = type === "doughnut";
+    this.charts[id] = new Chart(ctx, {
+      type, data: {
+        labels, datasets:[{ label, data,
+          backgroundColor: Array.isArray(color) ? color : color+"cc",
+          borderColor: Array.isArray(color) ? color : color, borderWidth:1, borderRadius:6
+        }]
+      },
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ display:isDoughnut, position:"bottom", labels:{color:"#cbd5e1",font:{size:11}}}, tooltip:{backgroundColor:"#1e293b"}},
+        scales: isDoughnut ? {} : {
+          x:{ticks:{color:"#94a3b8",font:{size:11},maxRotation:30,minRotation:0,autoSkip:false},grid:{color:"#27324a44"}},
+          y:{ticks:{color:"#94a3b8",precision:0},grid:{color:"#27324a44"},beginAtZero:true}
+        }
+      }
+    });
+  },
+  makeStackedChart(id, labels, datasets){
+    const el = $(id); if (!el) return;
+    const ctx = el.getContext("2d");
+    if (this.charts[id]) this.charts[id].destroy();
+    this.charts[id] = new Chart(ctx, {
+      type:"bar",
+      data:{ labels, datasets: datasets.map(ds => ({
+        label: ds.label, data: ds.data,
+        backgroundColor: ds.color+"cc", borderColor: ds.color, borderWidth:1, borderRadius:5
+      }))},
+      options:{
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ display:true, position:"top", labels:{color:"#cbd5e1",font:{size:11},boxWidth:14}}, tooltip:{backgroundColor:"#1e293b",callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y} h`}}},
+        scales:{
+          x:{stacked:true,ticks:{color:"#94a3b8",font:{size:11}},grid:{color:"#27324a44"}},
+          y:{stacked:true,ticks:{color:"#94a3b8",callback:v=>v+" h"},grid:{color:"#27324a44"},beginAtZero:true}
+        }
+      }
+    });
+  }
+};
+function kpi(label, value, ico, color){
+  return `<div class="kpi" style="--accent-color:${color}">
+    <div class="ico" style="background:${color}">${ico}</div>
+    <div class="label">${label}</div>
+    <div class="value">${value}</div>
+  </div>`;
+}
+function formatDateBr(s){
+  if (!s) return "-";
+  const m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : s;
+}
+
+/* ===================== EFETIVO ===================== */
+const Efetivo = {
+  page:1, pageSize:50, sort:"Nome", dir:"ASC",
+  init(){
+    const cargos = exec("SELECT CargoId,PostoGrad FROM tbCargo ORDER BY PostoGrad");
+    $("ef-filter-cargo").innerHTML = `<option value="">Todos os Cargos</option>` + cargos.map(c => `<option value="${c.CargoId}">${escapeHtml(c.PostoGrad)}</option>`).join("");
+    const opms = exec("SELECT OpmId, COALESCE(OpmSigla,OpmDesc) s FROM tbOPM ORDER BY s");
+    $("ef-filter-opm").innerHTML = `<option value="">Todas as OPMs</option>` + opms.map(o => `<option value="${o.OpmId}">${escapeHtml(o.s)}</option>`).join("");
+    this.page = 1;
+    this.bindSort();
+    this.render();
+  },
+  bindSort(){
+    document.querySelectorAll('#page-efetivo th[data-sort]').forEach(th => {
+      th.onclick = () => {
+        const f = th.dataset.sort;
+        if (this.sort === f) this.dir = this.dir==="ASC"?"DESC":"ASC";
+        else { this.sort = f; this.dir = "ASC"; }
+        document.querySelectorAll('#page-efetivo th[data-sort]').forEach(x=>x.classList.remove("sort-asc","sort-desc"));
+        th.classList.add(this.dir==="ASC"?"sort-asc":"sort-desc");
+        this.render();
+      };
+    });
+  },
+  buildWhere(){
+    const q = $("ef-search").value.trim();
+    const fc = $("ef-filter-cargo").value;
+    const fo = $("ef-filter-opm").value;
+    const w=[], p=[];
+    if (q){ w.push("(e.Matricula LIKE ? OR e.Nome LIKE ?)"); p.push("%"+q+"%","%"+q+"%"); }
+    if (fc){ w.push("e.Cargo = ?"); p.push(fc); }
+    if (fo){ w.push("e.OpmId = ?"); p.push(fo); }
+    return [w.length?"WHERE "+w.join(" AND "):"", p];
+  },
+  render(){
+    const [where, p] = this.buildWhere();
+    const tot = exec(`SELECT COUNT(*) c FROM tbEfetivoPM e ${where}`, p)[0].c;
+    const totalPages = Math.max(1, Math.ceil(tot/this.pageSize));
+    if (this.page > totalPages) this.page = totalPages;
+    const off = (this.page-1)*this.pageSize;
+    const rows = exec(`
+      SELECT e.Matricula, e.Nome, e.Cargo, c.PostoGrad, e.OpmId, COALESCE(o.OpmSigla,o.OpmDesc) opm, e.Sit
+      FROM tbEfetivoPM e LEFT JOIN tbCargo c ON c.CargoId=e.Cargo LEFT JOIN tbOPM o ON o.OpmId=e.OpmId
+      ${where} ORDER BY e.${this.sort} ${this.dir} LIMIT ${this.pageSize} OFFSET ${off}
+    `, p);
+    $("ef-tbody").innerHTML = rows.length ? rows.map(r => `
+      <tr>
+        <td><b>${escapeHtml(r.Matricula)}</b></td>
+        <td>${escapeHtml(r.Nome)}</td>
+        <td><span class="badge">${escapeHtml(r.PostoGrad||r.Cargo||"-")}</span></td>
+        <td>${escapeHtml(r.opm||"-")}</td>
+        <td>${r.Sit?`<span class="badge badge-amber">${escapeHtml(r.Sit)}</span>`:"-"}</td>
+        <td class="actions-col">
+          <button class="btn btn-sm" onclick="Efetivo.openModal('${escapeHtml(r.Matricula)}')">✏️</button>
+          <button class="btn btn-sm btn-danger" onclick="Efetivo.del('${escapeHtml(r.Matricula)}')">🗑</button>
+        </td>
+      </tr>
+    `).join("") : `<tr><td colspan="6" class="empty">Nenhum policial encontrado</td></tr>`;
+    $("ef-info").textContent = `${tot.toLocaleString("pt-BR")} registros — página ${this.page} de ${totalPages}`;
+    $("efetivo-count").textContent = `${tot.toLocaleString("pt-BR")} policiais cadastrados`;
+  },
+  prevPage(){ if (this.page>1){this.page--; this.render();} },
+  nextPage(){ this.page++; this.render(); },
+  openModal(mat){
+    const isEdit = !!mat;
+    let r = { Matricula:"", Nome:"", Cargo:"", OpmId:"", Sit:"" };
+    if (isEdit) r = exec("SELECT * FROM tbEfetivoPM WHERE Matricula=?",[mat])[0];
+    const cargos = exec("SELECT CargoId,PostoGrad FROM tbCargo ORDER BY PostoGrad");
+    const opms = exec("SELECT OpmId, COALESCE(OpmSigla,OpmDesc) s FROM tbOPM ORDER BY s");
+    openModal(isEdit?"Editar Policial":"Novo Policial", `
+      <div class="form-grid">
+        <div class="field"><label>Matrícula *</label><input id="m-mat" value="${escapeHtml(r.Matricula||'')}" ${isEdit?'readonly':''} /></div>
+        <div class="field"><label>Nome *</label><input id="m-nome" value="${escapeHtml(r.Nome||'')}" /></div>
+        <div class="field"><label>Posto/Graduação</label><select id="m-cargo">
+          <option value="">--</option>${cargos.map(c=>`<option value="${c.CargoId}" ${r.Cargo===c.CargoId?'selected':''}>${escapeHtml(c.PostoGrad)}</option>`).join("")}
+        </select></div>
+        <div class="field"><label>OPM</label><select id="m-opm">
+          <option value="">--</option>${opms.map(o=>`<option value="${o.OpmId}" ${r.OpmId===o.OpmId?'selected':''}>${escapeHtml(o.s)}</option>`).join("")}
+        </select></div>
+        <div class="field"><label>Situação</label><input id="m-sit" value="${escapeHtml(r.Sit||'')}" /></div>
+      </div>
+    `, () => {
+      const mat2 = $("m-mat").value.trim();
+      const nome = $("m-nome").value.trim();
+      if (!mat2 || !nome){ toast("Matrícula e Nome são obrigatórios","error"); return; }
+      const cargo = $("m-cargo").value || null;
+      const opm = $("m-opm").value || null;
+      const sit = $("m-sit").value || null;
+      try {
+        if (isEdit) run("UPDATE tbEfetivoPM SET Nome=?,Cargo=?,OpmId=?,Sit=? WHERE Matricula=?",[nome,cargo,opm,sit,mat2]);
+        else run("INSERT INTO tbEfetivoPM (Matricula,Nome,Cargo,OpmId,Sit) VALUES (?,?,?,?,?)",[mat2,nome,cargo,opm,sit]);
+        closeModal(); toast(isEdit?"Atualizado!":"Cadastrado!"); this.render();
+      } catch(e){ toast("Erro: "+e.message,"error"); }
+    });
+  },
+  del(mat){
+    if (!confirm2("Excluir o policial "+mat+"?")) return;
+    try{ run("DELETE FROM tbEfetivoPM WHERE Matricula=?",[mat]); toast("Excluído!"); this.render(); }
+    catch(e){ toast("Erro: "+e.message,"error"); }
+  },
+  exportCsv(){
+    const [where, p] = this.buildWhere();
+    const rows = exec(`
+      SELECT e.Matricula, e.Nome, c.PostoGrad, COALESCE(o.OpmSigla,o.OpmDesc) opm, e.Sit
+      FROM tbEfetivoPM e LEFT JOIN tbCargo c ON c.CargoId=e.Cargo LEFT JOIN tbOPM o ON o.OpmId=e.OpmId
+      ${where} ORDER BY e.Nome
+    `, p);
+    let csv = "Matrícula;Nome;Posto/Grad;OPM;Situação\n";
+    rows.forEach(r => csv += `${r.Matricula};${r.Nome};${r.PostoGrad||""};${r.opm||""};${r.Sit||""}\n`);
+    downloadFile(new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"}), "efetivo.csv");
+    toast("CSV exportado!");
+  }
+};
+
+/* ===================== OPM ===================== */
+const OPM = {
+  init(){ this.render(); },
+  render(){
+    const q = $("opm-search").value.trim();
+    const where = q ? "WHERE OpmDesc LIKE ? OR OpmSigla LIKE ? OR OpmMunicipio LIKE ?" : "";
+    const p = q ? ["%"+q+"%","%"+q+"%","%"+q+"%"] : [];
+    const rows = exec(`
+      SELECT o.*, (SELECT COUNT(*) FROM tbEfetivoPM WHERE OpmId=o.OpmId) ef
+      FROM tbOPM o ${where} ORDER BY o.OpmOrdem, o.OpmDesc
+    `, p);
+    $("opm-tbody").innerHTML = rows.length ? rows.map(r => `
+      <tr>
+        <td>${escapeHtml(r.OpmId)}</td>
+        <td><span class="badge badge-purple">${escapeHtml(r.OpmSigla||"-")}</span></td>
+        <td>${escapeHtml(r.OpmDesc)}</td>
+        <td>${escapeHtml(r.OpmMunicipio||"-")}</td>
+        <td style="font-size:12px">${escapeHtml(r.Comandante||"-")}</td>
+        <td><b>${r.ef.toLocaleString("pt-BR")}</b></td>
+        <td class="actions-col">
+          <button class="btn btn-sm" onclick="OPM.openModal('${escapeHtml(r.OpmId)}')">✏️</button>
+          <button class="btn btn-sm btn-danger" onclick="OPM.del('${escapeHtml(r.OpmId)}')">🗑</button>
+        </td>
+      </tr>
+    `).join("") : `<tr><td colspan="7" class="empty">Nenhuma OPM</td></tr>`;
+    $("opm-count").textContent = `${rows.length} unidades`;
+  },
+  openModal(id){
+    const isEdit = !!id;
+    let r = { OpmId:"", OpmDesc:"", OpmSigla:"", OpmOrdem:0, OpmAtv:"", OpmRegiao:"", OpmMunicipio:"", OpmBairro:"", Comandante:"", Funcao:"" };
+    if (isEdit) r = exec("SELECT * FROM tbOPM WHERE OpmId=?",[id])[0];
+    openModal(isEdit?"Editar OPM":"Nova OPM", `
+      <div class="form-grid">
+        <div class="field"><label>ID *</label><input id="m-id" value="${escapeHtml(r.OpmId||'')}" ${isEdit?'readonly':''} /></div>
+        <div class="field"><label>Sigla</label><input id="m-sig" value="${escapeHtml(r.OpmSigla||'')}" /></div>
+        <div class="field" style="grid-column:span 2"><label>Descrição *</label><input id="m-desc" value="${escapeHtml(r.OpmDesc||'')}" /></div>
+        <div class="field"><label>Ordem</label><input type="number" id="m-ord" value="${r.OpmOrdem||0}" /></div>
+        <div class="field"><label>Atividade</label><input id="m-atv" value="${escapeHtml(r.OpmAtv||'')}" /></div>
+        <div class="field"><label>Região</label><input id="m-reg" value="${escapeHtml(r.OpmRegiao||'')}" /></div>
+        <div class="field"><label>Município</label><input id="m-mun" value="${escapeHtml(r.OpmMunicipio||'')}" /></div>
+        <div class="field"><label>Bairro</label><input id="m-bai" value="${escapeHtml(r.OpmBairro||'')}" /></div>
+        <div class="field"><label>Comandante</label><input id="m-cmd" value="${escapeHtml(r.Comandante||'')}" /></div>
+        <div class="field"><label>Função</label><input id="m-fun" value="${escapeHtml(r.Funcao||'')}" /></div>
+      </div>
+    `, () => {
+      const v = id => $(id).value.trim();
+      if (!v("m-id") || !v("m-desc")){ toast("ID e Descrição são obrigatórios","error"); return; }
+      try{
+        if (isEdit){
+          run(`UPDATE tbOPM SET OpmDesc=?,OpmSigla=?,OpmOrdem=?,OpmAtv=?,OpmRegiao=?,OpmMunicipio=?,OpmBairro=?,Comandante=?,Funcao=? WHERE OpmId=?`,
+            [v("m-desc"),v("m-sig"),+v("m-ord")||0,v("m-atv"),v("m-reg"),v("m-mun"),v("m-bai"),v("m-cmd"),v("m-fun"),v("m-id")]);
+        } else {
+          run(`INSERT INTO tbOPM (OpmId,OpmDesc,OpmSigla,OpmOrdem,OpmAtv,OpmRegiao,OpmMunicipio,OpmBairro,Comandante,Funcao) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+            [v("m-id"),v("m-desc"),v("m-sig"),+v("m-ord")||0,v("m-atv"),v("m-reg"),v("m-mun"),v("m-bai"),v("m-cmd"),v("m-fun")]);
+        }
+        closeModal(); toast(isEdit?"Atualizada!":"Cadastrada!"); this.render();
+      } catch(e){ toast("Erro: "+e.message,"error"); }
+    });
+  },
+  del(id){
+    const ef = exec("SELECT COUNT(*) c FROM tbEfetivoPM WHERE OpmId=?",[id])[0].c;
+    if (ef>0){ toast(`Não é possível excluir: ${ef} policiais vinculados`,"error"); return; }
+    if (!confirm2("Excluir esta OPM?")) return;
+    try{ run("DELETE FROM tbOPM WHERE OpmId=?",[id]); toast("Excluída!"); this.render(); }
+    catch(e){ toast("Erro: "+e.message,"error"); }
+  }
+};
+
+/* ===================== EVENTO ===================== */
+const Evento = {
+  init(){ this.render(); },
+  render(){
+    const rows = exec(`
+      SELECT e.*,
+        (SELECT COUNT(*) FROM tbOpmEvento oe WHERE oe.EventoId=e.EventoId) opms,
+        (SELECT COUNT(*) FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId=es.OpmEventoId WHERE oe.EventoId=e.EventoId) pols,
+        (SELECT COALESCE(SUM(es.EscalaCHDiurna+es.EscalaCHNoturna),0) FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId=es.OpmEventoId WHERE oe.EventoId=e.EventoId) ch
+      FROM tbEvento e ORDER BY e.EventoDtaInicio DESC
+    `);
+    $("evt-tbody").innerHTML = rows.length ? rows.map(r => `
+      <tr>
+        <td>${r.EventoId}</td>
+        <td><b>${escapeHtml(r.EventoDesc)}</b></td>
+        <td>${formatDateBr(r.EventoDtaInicio)}</td>
+        <td>${formatDateBr(r.EventoDtaFim)}</td>
+        <td><span class="badge badge-purple">${r.opms}</span></td>
+        <td><span class="badge badge-green">${r.pols}</span></td>
+        <td><b>${r.ch} h</b></td>
+        <td class="actions-col">
+          <button class="btn btn-sm" onclick="Evento.openModal(${r.EventoId})">✏️</button>
+          <button class="btn btn-sm btn-danger" onclick="Evento.del(${r.EventoId})">🗑</button>
+        </td>
+      </tr>
+    `).join("") : `<tr><td colspan="8" class="empty">Nenhum evento. Crie o primeiro!</td></tr>`;
+    $("evt-count").textContent = `${rows.length} eventos cadastrados`;
+  },
+  openModal(id){
+    const isEdit = !!id;
+    let r = { EventoDesc:"", EventoDtaInicio:"", EventoDtaFim:"", Campo1:"" };
+    if (isEdit) r = exec("SELECT * FROM tbEvento WHERE EventoId=?",[id])[0];
+    openModal(isEdit?"Editar Evento":"Novo Evento", `
+      <div class="form-grid">
+        <div class="field" style="grid-column:span 2"><label>Descrição *</label><input id="m-desc" value="${escapeHtml(r.EventoDesc||'')}" /></div>
+        <div class="field"><label>Data Início</label><input type="date" id="m-ini" value="${r.EventoDtaInicio||''}" /></div>
+        <div class="field"><label>Data Fim</label><input type="date" id="m-fim" value="${r.EventoDtaFim||''}" /></div>
+        <div class="field" style="grid-column:span 2"><label>Observações</label><input id="m-obs" value="${escapeHtml(r.Campo1||'')}" /></div>
+      </div>
+    `, () => {
+      const desc = $("m-desc").value.trim();
+      if (!desc){ toast("Descrição é obrigatória","error"); return; }
+      try{
+        if (isEdit) run("UPDATE tbEvento SET EventoDesc=?,EventoDtaInicio=?,EventoDtaFim=?,Campo1=? WHERE EventoId=?",
+          [desc,$("m-ini").value||null,$("m-fim").value||null,$("m-obs").value||null,id]);
+        else run("INSERT INTO tbEvento (EventoDesc,EventoDtaInicio,EventoDtaFim,Campo1) VALUES (?,?,?,?)",
+          [desc,$("m-ini").value||null,$("m-fim").value||null,$("m-obs").value||null]);
+        closeModal(); toast(isEdit?"Atualizado!":"Cadastrado!");
+        if (currentPage==="evento") this.render();
+        if (currentPage==="escala") Escala.init();
+        if (currentPage==="dashboard") Dashboard.render();
+      } catch(e){ toast("Erro: "+e.message,"error"); }
+    });
+  },
+  del(id){
+    if (!confirm2("Excluir este evento? Todas as alocações e horas lançadas serão removidas.")) return;
+    try{
+      run("DELETE FROM tbEscala WHERE OpmEventoId IN (SELECT OpmEventoId FROM tbOpmEvento WHERE EventoId=?)",[id]);
+      run("DELETE FROM tbOpmEvento WHERE EventoId=?",[id]);
+      run("DELETE FROM tbEvento WHERE EventoId=?",[id]);
+      toast("Excluído!"); this.render();
+    } catch(e){ toast("Erro: "+e.message,"error"); }
+  }
+};
+
+/* (módulo Cargo removido — guia eliminada conforme solicitado) */
+
+/* ===================== ESCALA ===================== */
+const Escala = {
+  currentEvento:null, currentOpmEvento:null,
+  init(){
+    const evts = exec("SELECT EventoId, EventoDesc, EventoDtaInicio FROM tbEvento ORDER BY EventoDtaInicio DESC");
+    $("esc-evento").innerHTML = `<option value="">-- selecione --</option>` + evts.map(e =>
+      `<option value="${e.EventoId}">${escapeHtml(e.EventoDesc)} — ${formatDateBr(e.EventoDtaInicio)}</option>`).join("");
+    const opms = exec("SELECT OpmId, COALESCE(OpmSigla,OpmDesc) s FROM tbOPM ORDER BY s");
+    $("esc-opm-select").innerHTML = `<option value="">-- selecione uma OPM --</option>` + opms.map(o =>
+      `<option value="${o.OpmId}">${escapeHtml(o.s)}</option>`).join("");
+    $("esc-evento-info").innerHTML = "";
+    $("esc-opm-card").style.display = "none";
+    $("esc-policial-card").style.display = "none";
+    this.currentEvento = null; this.currentOpmEvento = null;
+  },
+  onEventoChange(){
+    const id = +$("esc-evento").value;
+    if (!id){ $("esc-opm-card").style.display="none"; $("esc-policial-card").style.display="none"; $("esc-evento-info").innerHTML=""; return; }
+    this.currentEvento = id;
+    const e = exec("SELECT * FROM tbEvento WHERE EventoId=?",[id])[0];
+    const tot = exec(`SELECT
+      (SELECT COUNT(*) FROM tbOpmEvento WHERE EventoId=?) opms,
+      (SELECT COUNT(*) FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId=es.OpmEventoId WHERE oe.EventoId=?) pols,
+      (SELECT COALESCE(SUM(EscalaCHDiurna+EscalaCHNoturna),0) FROM tbEscala es JOIN tbOpmEvento oe ON oe.OpmEventoId=es.OpmEventoId WHERE oe.EventoId=?) ch
+    `,[id,id,id])[0];
+    $("esc-evento-info").innerHTML = `
+      <div class="summary-pill">📅 <b>${formatDateBr(e.EventoDtaInicio)} → ${formatDateBr(e.EventoDtaFim)}</b></div>
+      <div class="summary-pill">🏛️ OPMs: <b>${tot.opms}</b></div>
+      <div class="summary-pill">👮 Policiais: <b>${tot.pols}</b></div>
+      <div class="summary-pill">⏱️ CH Total: <b>${tot.ch} h</b></div>
+    `;
+    $("esc-opm-card").style.display = "block";
+    $("esc-policial-card").style.display = "none";
+    this.currentOpmEvento = null;
+    this.renderOpmEvento();
+  },
+  renderOpmEvento(){
+    const rows = exec(`
+      SELECT oe.OpmEventoId, o.OpmId, COALESCE(o.OpmSigla,o.OpmDesc) sigla, o.OpmDesc desc, o.OpmMunicipio mun,
+        (SELECT COUNT(*) FROM tbEscala es WHERE es.OpmEventoId=oe.OpmEventoId) pols,
+        (SELECT COALESCE(SUM(EscalaCHDiurna+EscalaCHNoturna),0) FROM tbEscala WHERE OpmEventoId=oe.OpmEventoId) ch
+      FROM tbOpmEvento oe JOIN tbOPM o ON o.OpmId=oe.OpmId
+      WHERE oe.EventoId=? ORDER BY sigla
+    `,[this.currentEvento]);
+    $("esc-opm-tbody").innerHTML = rows.length ? rows.map(r => `
+      <tr style="${this.currentOpmEvento===r.OpmEventoId?'background:#1c2541':''}">
+        <td><span class="badge badge-purple">${escapeHtml(r.sigla)}</span></td>
+        <td>${escapeHtml(r.desc)}</td>
+        <td>${escapeHtml(r.mun||"-")}</td>
+        <td><b>${r.pols}</b></td>
+        <td><b>${r.ch} h</b></td>
+        <td class="actions-col">
+          <button class="btn btn-sm btn-primary" onclick="Escala.selectOpm(${r.OpmEventoId})">👥 Policiais</button>
+          <button class="btn btn-sm btn-danger" onclick="Escala.delOpmEvento(${r.OpmEventoId})">🗑</button>
+        </td>
+      </tr>
+    `).join("") : `<tr><td colspan="6" class="empty">Nenhuma OPM alocada</td></tr>`;
+  },
+  addOpmEvento(){
+    const opm = $("esc-opm-select").value;
+    if (!opm){ toast("Selecione uma OPM","error"); return; }
+    try{
+      run("INSERT INTO tbOpmEvento (EventoId,OpmId) VALUES (?,?)",[this.currentEvento, opm]);
+      toast("OPM alocada!"); $("esc-opm-select").value=""; this.renderOpmEvento(); this.onEventoChange();
+    }catch(e){ toast("OPM já alocada ou erro: "+e.message,"error"); }
+  },
+  delOpmEvento(id){
+    if (!confirm2("Remover esta OPM do evento? Todas as horas lançadas serão excluídas.")) return;
+    try{
+      run("DELETE FROM tbEscala WHERE OpmEventoId=?",[id]);
+      run("DELETE FROM tbOpmEvento WHERE OpmEventoId=?",[id]);
+      if (this.currentOpmEvento===id){ this.currentOpmEvento=null; $("esc-policial-card").style.display="none"; }
+      toast("Removida!"); this.renderOpmEvento(); this.onEventoChange();
+    }catch(e){ toast("Erro: "+e.message,"error"); }
+  },
+  selectOpm(id){
+    this.currentOpmEvento = id;
+    const oe = exec(`SELECT oe.*, COALESCE(o.OpmSigla,o.OpmDesc) sigla FROM tbOpmEvento oe JOIN tbOPM o ON o.OpmId=oe.OpmId WHERE oe.OpmEventoId=?`,[id])[0];
+    $("esc-policial-title").innerHTML = `3️⃣ Lançamento de Horas — <span style="color:var(--primary)">${escapeHtml(oe.sigla)}</span>`;
+    $("esc-policial-card").style.display = "block";
+    // Default da "Data do Serviço" = data início do evento
+    const ev = exec("SELECT EventoDtaInicio FROM tbEvento WHERE EventoId=?",[this.currentEvento])[0];
+    if (ev && ev.EventoDtaInicio) $("esc-data").value = ev.EventoDtaInicio;
+    this.renderOpmEvento();
+    this.renderPolicial();
+    document.getElementById("esc-policial-card").scrollIntoView({behavior:"smooth",block:"start"});
+  },
+  renderPolicial(){
+    const rows = exec(`
+      SELECT es.*, e.Nome, c.PostoGrad
+      FROM tbEscala es JOIN tbEfetivoPM e ON e.Matricula=es.Matricula
+      LEFT JOIN tbCargo c ON c.CargoId=e.Cargo
+      WHERE es.OpmEventoId=? ORDER BY es.EscalaData, e.Nome
+    `,[this.currentOpmEvento]);
+    let totD=0, totN=0;
+    $("esc-pol-tbody").innerHTML = rows.length ? rows.map(r => {
+      totD += +r.EscalaCHDiurna||0; totN += +r.EscalaCHNoturna||0;
+      const tot = (+r.EscalaCHDiurna||0)+(+r.EscalaCHNoturna||0);
+      const oldData = r.EscalaData || "";
+      const matEsc = escapeHtml(r.Matricula);
+      const dataEsc = escapeHtml(oldData);
+      return `<tr>
+        <td><b>${matEsc}</b></td>
+        <td>${escapeHtml(r.Nome)}</td>
+        <td><span class="badge">${escapeHtml(r.PostoGrad||"-")}</span></td>
+        <td><input type="date" value="${oldData}" style="padding:5px;border-radius:6px;border:1px solid var(--line);background:#0b1224;color:var(--text);font-size:12px" onchange="Escala.updData('${matEsc}','${dataEsc}',this.value)" /></td>
+        <td><input type="number" step="0.5" min="0" value="${r.EscalaCHDiurna||0}" style="width:70px;padding:5px;border-radius:6px;border:1px solid var(--line);background:#0b1224;color:var(--text)" onchange="Escala.updHora('${matEsc}','${dataEsc}','d',this.value)" /></td>
+        <td><input type="number" step="0.5" min="0" value="${r.EscalaCHNoturna||0}" style="width:70px;padding:5px;border-radius:6px;border:1px solid var(--line);background:#0b1224;color:var(--text)" onchange="Escala.updHora('${matEsc}','${dataEsc}','n',this.value)" /></td>
+        <td><b>${tot} h</b></td>
+        <td><button class="btn btn-sm btn-danger" onclick="Escala.delPolicial('${matEsc}','${dataEsc}')">🗑</button></td>
+      </tr>`;
+    }).join("") : `<tr><td colspan="8" class="empty">Nenhum policial escalado. Busque acima e adicione.</td></tr>`;
+    $("esc-pol-summary").innerHTML = `
+      <div class="summary-pill">👮 Policiais: <b>${rows.length}</b></div>
+      <div class="summary-pill">☀️ Diurnas: <b>${totD} h</b></div>
+      <div class="summary-pill">🌙 Noturnas: <b>${totN} h</b></div>
+      <div class="summary-pill">⏱️ Total: <b>${totD+totN} h</b></div>
+    `;
+  },
+  searchPolicial(){
+    const q = $("esc-pol-search").value.trim();
+    if (q.length<2){ $("esc-pol-results").style.display="none"; return; }
+    const rows = exec(`
+      SELECT e.Matricula, e.Nome, c.PostoGrad FROM tbEfetivoPM e LEFT JOIN tbCargo c ON c.CargoId=e.Cargo
+      WHERE e.Matricula LIKE ? OR e.Nome LIKE ? LIMIT 10
+    `,["%"+q+"%","%"+q+"%"]);
+    const div = $("esc-pol-results");
+    div.innerHTML = rows.map(r => `
+      <div style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:13px"
+        onmouseover="this.style.background='#1c2541'" onmouseout="this.style.background=''"
+        onclick="Escala.pickPolicial('${escapeHtml(r.Matricula)}','${escapeHtml((r.Nome||'').replace(/'/g,'&#39;'))}','${escapeHtml(r.PostoGrad||'')}')">
+        <b>${escapeHtml(r.Matricula)}</b> — ${escapeHtml(r.Nome)} <span class="badge">${escapeHtml(r.PostoGrad||'-')}</span>
+      </div>`).join("") || `<div style="padding:10px;color:var(--muted);font-size:13px">Nenhum encontrado</div>`;
+    div.style.display = "block";
+  },
+  pickPolicial(mat, nome, pg){
+    $("esc-pol-mat").value = mat; $("esc-pol-nome").value = nome;
+    $("esc-pol-search").value = `${mat} — ${nome}`;
+    $("esc-pol-results").style.display = "none";
+  },
+  addPolicial(){
+    const mat = $("esc-pol-mat").value;
+    if (!mat){ toast("Selecione um policial primeiro","error"); return; }
+    const d = +$("esc-ch-d").value||0;
+    const n = +$("esc-ch-n").value||0;
+    const data = $("esc-data").value || "";
+    try{
+      run("INSERT INTO tbEscala (OpmEventoId,Matricula,EscalaCHDiurna,EscalaCHNoturna,EscalaData) VALUES (?,?,?,?,?)",[this.currentOpmEvento,mat,d,n,data]);
+      toast("Lançado!");
+      $("esc-pol-mat").value=""; $("esc-pol-nome").value=""; $("esc-pol-search").value=""; $("esc-ch-d").value=0; $("esc-ch-n").value=0;
+      this.renderPolicial(); this.renderOpmEvento(); this.onEventoChange();
+    }catch(e){ toast("Erro ao lançar (talvez já exista o mesmo policial nessa data): "+e.message,"error"); }
+  },
+  updData(mat, oldData, val){
+    try{
+      run("UPDATE tbEscala SET EscalaData=? WHERE OpmEventoId=? AND Matricula=? AND COALESCE(EscalaData,'')=?",
+        [val||"", this.currentOpmEvento, mat, oldData||""]);
+      toast("Data atualizada!");
+      this.renderPolicial();
+    }catch(e){ toast("Erro: "+e.message,"error"); this.renderPolicial(); }
+  },
+  updHora(mat, data, tipo, val){
+    const col = tipo==="d" ? "EscalaCHDiurna" : "EscalaCHNoturna";
+    try{
+      run(`UPDATE tbEscala SET ${col}=? WHERE OpmEventoId=? AND Matricula=? AND COALESCE(EscalaData,'')=?`,
+        [+val||0, this.currentOpmEvento, mat, data||""]);
+      toast("Atualizado!");
+      this.renderPolicial(); this.renderOpmEvento(); this.onEventoChange();
+    }catch(e){ toast("Erro: "+e.message,"error"); }
+  },
+  delPolicial(mat, data){
+    const dataLbl = data ? formatDateBr(data) : "(sem data)";
+    if (!confirm2(`Remover este policial da escala em ${dataLbl}?`)) return;
+    try{
+      run("DELETE FROM tbEscala WHERE OpmEventoId=? AND Matricula=? AND COALESCE(EscalaData,'')=?",
+        [this.currentOpmEvento, mat, data||""]);
+      toast("Removido!"); this.renderPolicial(); this.renderOpmEvento(); this.onEventoChange();
+    }catch(e){ toast("Erro: "+e.message,"error"); }
+  }
+};
+
+/* ===================== GERAR ESCALA (modelo PMBA NAED) ===================== */
+const GerarEscala = {
+  state: {
+    nome:"", naed:"", ini:"", fim:"",
+    respNome:"", respCargo:"CHEFE DO CPODE",
+    observacoes:"",
+    dias: []  // [{data, local, linhas:[{funcao,gh,nome,mat,horario,unidade}]}]
+  },
+  cargosCache: null,
+  opmsCache: null,
+
+  init(){
+    // Cache cargos / opms
+    GerarEscala.cargosCache = exec("SELECT CargoId, PostoGrad FROM tbCargo");
+    GerarEscala.opmsCache = exec("SELECT OpmId, COALESCE(OpmSigla,OpmDesc) s FROM tbOPM ORDER BY s");
+
+    // Popular select de eventos para importação
+    const evts = exec("SELECT EventoId, EventoDesc, EventoDtaInicio FROM tbEvento ORDER BY EventoDtaInicio DESC");
+    $("ge-import-evento").innerHTML = evts.length
+      ? `<option value="">-- selecione --</option>` +
+        evts.map(e => `<option value="${e.EventoId}">${escapeHtml(e.EventoDesc)} — ${formatDateBr(e.EventoDtaInicio)}</option>`).join("")
+      : `<option value="">(nenhum evento cadastrado)</option>`;
+
+    // Bind dos campos do cabeçalho ao state
+    ["nome","naed","ini","fim","resp-nome","resp-cargo","obs"].forEach(f => {
+      const id = "ge-"+f;
+      const key = f==="resp-nome"?"respNome":f==="resp-cargo"?"respCargo":f==="obs"?"observacoes":f;
+      const el = $(id);
+      el.value = GerarEscala.state[key] || el.value || "";
+      el.oninput = () => { GerarEscala.state[key] = el.value; };
+    });
+
+    // Render dias atuais
+    GerarEscala.renderDias();
+  },
+
+  ghPorMatricula(mat){
+    const r = exec("SELECT Cargo FROM tbEfetivoPM WHERE Matricula=?",[mat])[0];
+    if (!r) return "";
+    const c = GerarEscala.cargosCache.find(x => x.CargoId === r.Cargo);
+    return c ? c.PostoGrad : "";
+  },
+
+  addDia(data, local, linhas){
+    GerarEscala.state.dias.push({
+      data: data || GerarEscala.state.ini || "",
+      local: local || "",
+      linhas: linhas && linhas.length ? linhas : [GerarEscala.linhaVazia("COMANDANTE"), GerarEscala.linhaVazia("PATRULHEIRO"), GerarEscala.linhaVazia("MOTORISTA")]
+    });
+    GerarEscala.renderDias();
+  },
+  linhaVazia(funcao){
+    return { funcao: funcao||"PATRULHEIRO", gh:"", nome:"", mat:"", horario:"19H ÀS 03H", unidade:"" };
+  },
+
+  removeDia(idx){
+    if (!confirm2("Remover este dia da escala?")) return;
+    GerarEscala.state.dias.splice(idx,1);
+    GerarEscala.renderDias();
+  },
+  addLinha(diaIdx){
+    GerarEscala.state.dias[diaIdx].linhas.push(GerarEscala.linhaVazia());
+    GerarEscala.renderDias();
+  },
+  removeLinha(diaIdx, linhaIdx){
+    GerarEscala.state.dias[diaIdx].linhas.splice(linhaIdx,1);
+    GerarEscala.renderDias();
+  },
+  moveDia(idx, dir){
+    const ni = idx+dir;
+    if (ni<0 || ni>=GerarEscala.state.dias.length) return;
+    const arr = GerarEscala.state.dias;
+    [arr[idx], arr[ni]] = [arr[ni], arr[idx]];
+    GerarEscala.renderDias();
+  },
+
+  limpar(){
+    if (!confirm2("Apagar TODOS os dias da escala atual? O cabeçalho será mantido.")) return;
+    GerarEscala.state.dias = [];
+    GerarEscala.renderDias();
+  },
+
+  renderDias(){
+    const cont = $("ge-dias");
+    if (!GerarEscala.state.dias.length){
+      cont.innerHTML = `<div class="card" style="text-align:center;padding:36px">
+        <div style="font-size:36px;margin-bottom:10px">📆</div>
+        <div style="font-size:14px;color:var(--muted);margin-bottom:14px">Nenhum dia adicionado.</div>
+        <button class="btn btn-success" onclick="GerarEscala.addDia()">+ Adicionar Primeiro Dia</button>
+      </div>`;
+      return;
+    }
+    const opmOpts = `<option value="">--</option>` + GerarEscala.opmsCache.map(o => `<option value="${escapeHtml(o.s)}">${escapeHtml(o.s)}</option>`).join("");
+    cont.innerHTML = GerarEscala.state.dias.map((d, di) => `
+      <div class="card" style="border-left:4px solid var(--primary)">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
+          <div style="display:flex;gap:6px;align-items:center">
+            <span class="badge badge-purple">Dia ${di+1}</span>
+            <button class="btn btn-sm" onclick="GerarEscala.moveDia(${di},-1)" title="Mover para cima">▲</button>
+            <button class="btn btn-sm" onclick="GerarEscala.moveDia(${di},1)" title="Mover para baixo">▼</button>
+          </div>
+          <button class="btn btn-sm btn-danger" onclick="GerarEscala.removeDia(${di})">🗑 Remover Dia</button>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Data *</label><input type="date" value="${d.data||''}" oninput="GerarEscala.setDia(${di},'data',this.value)" /></div>
+          <div class="field" style="grid-column:span 2"><label>Local / Festa / Evento *</label>
+            <input value="${escapeHtml(d.local||'')}" placeholder="Ex.: FESTA DE EMANCIPAÇÃO POLÍTICA DE ITAGUAÇU DA BAHIA" oninput="GerarEscala.setDia(${di},'local',this.value)" /></div>
+        </div>
+        <div style="margin-top:14px;overflow-x:auto">
+          <table style="width:100%;font-size:12px;min-width:900px">
+            <thead><tr>
+              <th style="width:40px">ORD.</th>
+              <th style="width:120px">FUNÇÃO</th>
+              <th style="width:80px">G.H.</th>
+              <th>NOME</th>
+              <th style="width:100px">MAT.</th>
+              <th style="width:120px">HORÁRIO</th>
+              <th style="width:120px">UNIDADE</th>
+              <th style="width:40px"></th>
+            </tr></thead>
+            <tbody>
+              ${d.linhas.map((l, li) => `
+              <tr>
+                <td style="text-align:center">${li+1}</td>
+                <td><input list="ge-funcoes" value="${escapeHtml(l.funcao||'')}" oninput="GerarEscala.setLinha(${di},${li},'funcao',this.value)" style="width:100%;padding:5px;border-radius:5px;border:1px solid var(--line);background:#0b1224;color:var(--text);text-transform:uppercase" /></td>
+                <td><input value="${escapeHtml(l.gh||'')}" oninput="GerarEscala.setLinha(${di},${li},'gh',this.value)" style="width:100%;padding:5px;border-radius:5px;border:1px solid var(--line);background:#0b1224;color:var(--text)" /></td>
+                <td style="position:relative">
+                  <input value="${escapeHtml(l.nome||'')}" oninput="GerarEscala.searchPolicial(${di},${li},this)" onfocus="GerarEscala.searchPolicial(${di},${li},this)" placeholder="Buscar..." style="width:100%;padding:5px;border-radius:5px;border:1px solid var(--line);background:#0b1224;color:var(--text)" />
+                  <div id="ge-pol-${di}-${li}" style="position:absolute;left:0;right:0;top:100%;z-index:30;background:#0b1224;border:1px solid var(--line);border-radius:6px;max-height:180px;overflow-y:auto;display:none;font-size:11px"></div>
+                </td>
+                <td><input value="${escapeHtml(l.mat||'')}" oninput="GerarEscala.setLinha(${di},${li},'mat',this.value)" style="width:100%;padding:5px;border-radius:5px;border:1px solid var(--line);background:#0b1224;color:var(--text);font-weight:600" /></td>
+                <td><input value="${escapeHtml(l.horario||'')}" oninput="GerarEscala.setLinha(${di},${li},'horario',this.value)" placeholder="19H ÀS 03H" style="width:100%;padding:5px;border-radius:5px;border:1px solid var(--line);background:#0b1224;color:var(--text);font-weight:600" /></td>
+                <td><input list="ge-opms" value="${escapeHtml(l.unidade||'')}" oninput="GerarEscala.setLinha(${di},${li},'unidade',this.value)" style="width:100%;padding:5px;border-radius:5px;border:1px solid var(--line);background:#0b1224;color:var(--text)" /></td>
+                <td><button class="btn btn-sm btn-danger" onclick="GerarEscala.removeLinha(${di},${li})" title="Remover linha">🗑</button></td>
+              </tr>`).join("")}
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top:10px">
+          <button class="btn btn-sm" onclick="GerarEscala.addLinha(${di})">+ Adicionar Linha</button>
+          <button class="btn btn-sm" onclick="GerarEscala.duplicarLinha(${di})">📎 Duplicar Última</button>
+        </div>
+      </div>
+    `).join("");
+
+    // Datalists (criar se não existirem)
+    if (!$("ge-funcoes")){
+      const dl = document.createElement("datalist"); dl.id = "ge-funcoes";
+      dl.innerHTML = ["COMANDANTE","PATRULHEIRO","MOTORISTA","COORDENADOR","AUXILIAR","OBSERVADOR"]
+        .map(f => `<option value="${f}">`).join("");
+      document.body.appendChild(dl);
+    }
+    if (!$("ge-opms")){
+      const dl = document.createElement("datalist"); dl.id = "ge-opms";
+      dl.innerHTML = GerarEscala.opmsCache.map(o => `<option value="${escapeHtml(o.s)}">`).join("");
+      document.body.appendChild(dl);
+    }
+  },
+
+  duplicarLinha(di){
+    const arr = GerarEscala.state.dias[di].linhas;
+    if (!arr.length){ GerarEscala.addLinha(di); return; }
+    arr.push({...arr[arr.length-1]});
+    GerarEscala.renderDias();
+  },
+
+  setDia(di, key, val){ GerarEscala.state.dias[di][key] = val; /* sem re-render p/ não perder foco */ },
+  setLinha(di, li, key, val){
+    const linha = GerarEscala.state.dias[di].linhas[li];
+    linha[key] = (key==="funcao" || key==="horario") ? (val||"").toUpperCase() : val;
+  },
+
+  searchPolicial(di, li, inp){
+    const q = (inp.value||"").trim();
+    const linha = GerarEscala.state.dias[di].linhas[li];
+    linha.nome = inp.value;
+    const div = $(`ge-pol-${di}-${li}`);
+    if (q.length < 2){ div.style.display = "none"; return; }
+    const rows = exec(`
+      SELECT e.Matricula, e.Nome, COALESCE(c.PostoGrad,'') Pg,
+             COALESCE(o.OpmSigla, o.OpmDesc, '') Opm
+      FROM tbEfetivoPM e
+      LEFT JOIN tbCargo c ON c.CargoId = e.Cargo
+      LEFT JOIN tbOPM   o ON o.OpmId   = e.OpmId
+      WHERE e.Matricula LIKE ? OR e.Nome LIKE ? LIMIT 10
+    `, ["%"+q+"%","%"+q+"%"]);
+    div.innerHTML = rows.length ? rows.map(r => `
+      <div style="padding:6px 9px;cursor:pointer;border-bottom:1px solid var(--line)"
+        onmouseover="this.style.background='#1c2541'" onmouseout="this.style.background=''"
+        onclick="GerarEscala.pickPolicial(${di},${li},'${escapeHtml(r.Matricula)}','${escapeHtml((r.Nome||'').replace(/'/g,'&#39;'))}','${escapeHtml(r.Pg||'')}','${escapeHtml(r.Opm||'')}')">
+        <b>${escapeHtml(r.Matricula)}</b> · ${escapeHtml(r.Nome)} <span style="color:#94a3b8">(${escapeHtml(r.Pg||'-')})</span>
+      </div>`).join("") : `<div style="padding:8px;color:#94a3b8">Nenhum encontrado</div>`;
+    div.style.display = "block";
+  },
+  pickPolicial(di, li, mat, nome, pg, opm){
+    const linha = GerarEscala.state.dias[di].linhas[li];
+    linha.mat = mat;
+    linha.nome = nome;
+    linha.gh = pg || linha.gh;
+    if (!linha.unidade) linha.unidade = opm || "";
+    GerarEscala.renderDias();
+  },
+
+  importarDeEvento(){
+    const evId = $("ge-import-evento").value;
+    if (!evId){ toast("Selecione um evento","error"); return; }
+    const ev = exec("SELECT * FROM tbEvento WHERE EventoId=?",[evId])[0];
+    if (!ev){ toast("Evento não encontrado","error"); return; }
+    const horario = $("ge-import-horario").value || "19H ÀS 03H";
+
+    // Preenche cabeçalho se vazio
+    if (!GerarEscala.state.nome){ GerarEscala.state.nome = ("OPERAÇÃO "+ev.EventoDesc).toUpperCase(); $("ge-nome").value = GerarEscala.state.nome; }
+    if (!GerarEscala.state.ini){ GerarEscala.state.ini = ev.EventoDtaInicio; $("ge-ini").value = ev.EventoDtaInicio||""; }
+    if (!GerarEscala.state.fim){ GerarEscala.state.fim = ev.EventoDtaFim || ev.EventoDtaInicio; $("ge-fim").value = ev.EventoDtaFim || ev.EventoDtaInicio || ""; }
+
+    // Para cada dia entre ini e fim, cria um "dia" com todos os policiais escalados
+    const ini = ev.EventoDtaInicio, fim = ev.EventoDtaFim || ev.EventoDtaInicio;
+    if (!ini){ toast("Evento sem data definida","error"); return; }
+
+    // Busca todos os lançamentos do evento JÁ com EscalaData (1 linha por matrícula+data)
+    const linhasRaw = exec(`
+      SELECT e.Matricula, e.Nome, COALESCE(c.PostoGrad,'') Pg,
+             COALESCE(o.OpmSigla, o.OpmDesc, '') Opm,
+             COALESCE(es.EscalaData,'') Data
+      FROM tbEscala es
+      JOIN tbOpmEvento oe ON oe.OpmEventoId = es.OpmEventoId
+      JOIN tbEfetivoPM e  ON e.Matricula    = es.Matricula
+      LEFT JOIN tbCargo c ON c.CargoId = e.Cargo
+      LEFT JOIN tbOPM   o ON o.OpmId   = oe.OpmId
+      WHERE oe.EventoId = ?
+      ORDER BY es.EscalaData, e.Nome
+    `,[evId]);
+
+    if (!linhasRaw.length){ toast("Este evento não possui policiais escalados","error"); return; }
+
+    // Heurística de função por ordem dentro de cada dia
+    const funcoesPorIdx = i => i===0?"COMANDANTE":i===1?"PATRULHEIRO":i===2?"MOTORISTA":"PATRULHEIRO";
+
+    // Agrupar por DATA. Lançamentos sem data caem no primeiro dia do evento.
+    const grupos = new Map();
+    linhasRaw.forEach(p => {
+      const k = p.Data || ini;
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k).push(p);
+    });
+
+    // Garantir que TODOS os dias do período apareçam, mesmo sem policiais
+    const todasDatas = new Set(grupos.keys());
+    const cur = new Date(ini), last = new Date(fim);
+    let safety = 0;
+    while (cur <= last && safety++ < 90){
+      todasDatas.add(cur.toISOString().slice(0,10));
+      cur.setDate(cur.getDate()+1);
+    }
+    const datasOrdenadas = Array.from(todasDatas).sort();
+
+    const dias = datasOrdenadas.map(dStr => {
+      const policiais = grupos.get(dStr) || [];
+      return {
+        data: dStr,
+        local: ev.EventoDesc,
+        linhas: policiais.length
+          ? policiais.map((p, i) => ({
+              funcao: funcoesPorIdx(i),
+              gh: p.Pg || "",
+              nome: p.Nome,
+              mat: p.Matricula,
+              horario,
+              unidade: p.Opm || ""
+            }))
+          : [GerarEscala.linhaVazia("COMANDANTE")]
+      };
+    });
+
+    if (GerarEscala.state.dias.length && !confirm2("Substituir os dias atuais pelos do evento selecionado?")) return;
+    GerarEscala.state.dias = dias;
+    GerarEscala.renderDias();
+    const diasComPol = Array.from(grupos.keys()).length;
+    toast(`Importados ${dias.length} dia(s) (${diasComPol} com lançamentos, ${linhasRaw.length} policiais no total)!`);
+  },
+
+  /* ====== Pré-visualização HTML (fiel ao modelo PMBA) ====== */
+  preview(){
+    if (!GerarEscala.state.nome.trim()){ toast("Informe o nome da operação","error"); return; }
+    if (!GerarEscala.state.dias.length){ toast("Adicione ao menos um dia","error"); return; }
+    $("ge-preview-card").style.display = "block";
+    $("ge-preview").innerHTML = GerarEscala.buildPreviewHtml();
+    document.getElementById("ge-preview-card").scrollIntoView({behavior:"smooth",block:"start"});
+  },
+  buildPreviewHtml(){
+    const s = GerarEscala.state;
+    const fmt = d => formatDateBr(d) || "___/___/______";
+    const gold = "#E8D9A8";
+    const goldHead = "#EFE5C8";
+    const banner = (txt,strong=true) => `<div style="background:${gold};border:1px solid #b6a36a;padding:6px 10px;font-weight:${strong?700:600};text-align:center;letter-spacing:.5px;margin:6px 0">${escapeHtml(txt)}</div>`;
+    const tabela = dia => `
+      <div style="font-weight:700;margin-top:14px">DATA: ${fmt(dia.data)}</div>
+      <div style="background:${gold};border:1px solid #b6a36a;padding:5px 10px;font-weight:700;margin:4px 0">LOCAL: ${escapeHtml(dia.local||"")}</div>
+      <table style="width:100%;border-collapse:collapse;font-size:11.5px;color:#111">
+        <thead><tr style="background:${goldHead}">
+          ${["ORD.","FUNÇÃO","G.H.","NOME","Mat.","HORÁRIO","UNIDADE"].map(h=>`<th style="border:1px solid #777;padding:4px 5px;text-align:${h==='NOME'?'left':'center'};font-weight:700">${h}</th>`).join("")}
+        </tr></thead>
+        <tbody>${dia.linhas.map((l,i)=>`<tr>
+          <td style="border:1px solid #777;padding:4px;text-align:center">${i+1}</td>
+          <td style="border:1px solid #777;padding:4px;text-align:center">${escapeHtml(l.funcao||'')}</td>
+          <td style="border:1px solid #777;padding:4px;text-align:center">${escapeHtml(l.gh||'')}</td>
+          <td style="border:1px solid #777;padding:4px;text-align:left"><b>${escapeHtml((l.nome||'').split(' ')[0]||'')}</b> ${escapeHtml((l.nome||'').split(' ').slice(1).join(' '))}</td>
+          <td style="border:1px solid #777;padding:4px;text-align:center">${escapeHtml(l.mat||'')}</td>
+          <td style="border:1px solid #777;padding:4px;text-align:center;font-weight:700">${escapeHtml(l.horario||'')}</td>
+          <td style="border:1px solid #777;padding:4px;text-align:center">${escapeHtml(l.unidade||'')}</td>
+        </tr>`).join("")}</tbody>
+      </table>`;
+    return `
+      <div style="text-align:center">
+        <img src="${LOGO_PMBA_B64}" style="width:64px;height:64px"/>
+        <div style="font-weight:700;font-size:17px">POLÍCIA MILITAR DA BAHIA</div>
+        <div style="font-weight:700;font-size:14px">COMANDO DE OPERAÇÕES POLICIAIS MILITARES</div>
+      </div>
+      ${banner(`${s.nome} - NAED N.º ${s.naed}`)}
+      ${banner(`DATA: ${fmt(s.ini)} À ${fmt(s.fim)}`, false)}
+      ${s.dias.map(tabela).join("")}
+      ${s.observacoes ? `<div style="margin-top:14px;font-size:10.5px;font-style:italic;color:#222;white-space:pre-wrap">${escapeHtml(s.observacoes)}</div>` : ""}
+      <div style="margin-top:50px;text-align:center">
+        <div style="border-top:1px solid #111;display:inline-block;padding:6px 60px 0">
+          <div style="font-weight:700;font-size:13px">${escapeHtml(s.respNome||"_______________________________")}</div>
+          <div style="font-weight:700;font-size:12px;margin-top:2px">${escapeHtml(s.respCargo||"")}</div>
+        </div>
+      </div>`;
+  },
+
+  /* ====== Exportação PDF (jsPDF) replicando o modelo ====== */
+  exportPdf(){
+    if (!GerarEscala.state.nome.trim()){ toast("Informe o nome da operação","error"); return; }
+    if (!GerarEscala.state.dias.length){ toast("Adicione ao menos um dia","error"); return; }
+    const s = GerarEscala.state;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation:"portrait", unit:"pt", format:"a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const M = 36; // margem
+    const usableW = pageW - 2*M;
+    const GOLD = [232,217,168];
+    const GOLD_HEAD = [239,229,200];
+    const BORDER = [120,120,120];
+
+    const fmt = d => formatDateBr(d) || "___/___/______";
+
+    // ===== CABEÇALHO (só na 1ª página) =====
+    let y = M;
+    try { doc.addImage(LOGO_PMBA_B64, "JPEG", pageW/2 - 28, y, 56, 56); } catch(e){}
+    y += 60;
+    doc.setFont("helvetica","bold"); doc.setFontSize(15);
+    doc.text("POLÍCIA MILITAR DA BAHIA", pageW/2, y, {align:"center"});
+    y += 16;
+    doc.setFontSize(12);
+    doc.text("COMANDO DE OPERAÇÕES POLICIAIS MILITARES", pageW/2, y, {align:"center"});
+    y += 16;
+
+    // Banner principal: nome operação + NAED
+    GerarEscala.drawBanner(doc, M, y, usableW, 22, GOLD,
+      `${s.nome.toUpperCase()} - NAED N.º ${s.naed}`, 11, true);
+    y += 26;
+
+    // Banner secundário: período
+    GerarEscala.drawBanner(doc, M, y, usableW, 18, GOLD,
+      `DATA: ${fmt(s.ini)} À ${fmt(s.fim)}`, 10, true);
+    y += 26;
+
+    // ===== DIAS =====
+    s.dias.forEach((dia, di) => {
+      // Estimar altura aproximada do bloco (cabeçalho dia + LOCAL + tabela)
+      const linhas = dia.linhas || [];
+      const blocoH = 18 /*data*/ + 18 /*local*/ + 18 /*table head*/ + linhas.length*15 + 8;
+      // Reservar espaço p/ assinatura na última página (só considerada se for o último dia)
+      const reserva = (di === s.dias.length-1) ? 110 : 0;
+      if (y + blocoH + reserva > pageH - M){
+        doc.addPage(); y = M;
+      }
+      // "DATA: ..." — negrito à esquerda
+      doc.setFont("helvetica","bold"); doc.setFontSize(10);
+      doc.setTextColor(0);
+      doc.text(`DATA: ${fmt(dia.data)}`, M, y+12);
+      y += 16;
+
+      // Banner LOCAL
+      GerarEscala.drawBanner(doc, M, y, usableW, 18, GOLD,
+        `LOCAL:  ${(dia.local||'').toUpperCase()}`, 10, true, "left", 8);
+      y += 22;
+
+      // Tabela — colunas (NOME ocupa o resto)
+      const cols = [
+        {h:"ORD.",     w: 32, key:(l,i)=>String(i+1),                           align:"center"},
+        {h:"FUNÇÃO",   w:100, key:l=>(l.funcao||"").toUpperCase(),               align:"center"},
+        {h:"G.H.",     w: 56, key:l=>(l.gh||"").toUpperCase(),                   align:"center"},
+        {h:"NOME",     w:  0, key:l=>(l.nome||"").toUpperCase(),                  align:"left",   isName:true},
+        {h:"Mat.",     w: 64, key:l=>l.mat||"",                                   align:"center", bold:true},
+        {h:"HORÁRIO",  w: 75, key:l=>(l.horario||"").toUpperCase(),              align:"center", bold:true},
+        {h:"UNIDADE",  w: 70, key:l=>l.unidade||"",                               align:"center"},
+      ];
+      const fixed = cols.reduce((s,c)=>s+c.w,0);
+      cols.find(c=>c.h==="NOME").w = usableW - fixed;
+
+      // Header
+      doc.setFillColor(...GOLD_HEAD);
+      doc.setDrawColor(...BORDER); doc.setLineWidth(0.4);
+      doc.rect(M, y, usableW, 18, "FD");
+      doc.setFont("helvetica","bold"); doc.setFontSize(9.5); doc.setTextColor(0);
+      let cx = M;
+      cols.forEach(c => {
+        if (cx > M) doc.line(cx, y, cx, y+18);
+        const tx = c.align==="left" ? cx+4 : (c.align==="right" ? cx+c.w-4 : cx+c.w/2);
+        doc.text(c.h, tx, y+12, { align: c.align });
+        cx += c.w;
+      });
+      y += 18;
+
+      // ===== Body rows com altura dinâmica e word-wrap real =====
+      const FS = 9;
+      const LH = 10.5;       // altura de cada linha de texto
+      doc.setFontSize(FS);
+      linhas.forEach((l, i) => {
+        // 1ª passada: medir cada célula — retorna array de linhas (cada linha é array de tokens {text,bold})
+        const cellLines = cols.map(c => {
+          const txt = String(c.key(l, i) || "");
+          if (c.isName){
+            const parts = txt.split(/\s+/).filter(Boolean);
+            const tokens = parts.map((t, idx) => ({ text: t, bold: idx===0 }));
+            return GerarEscala._wrapTokens(doc, tokens, c.w-6, FS);
+          }
+          // Texto plano — splitTextToSize com fonte adequada
+          doc.setFont("helvetica", c.bold?"bold":"normal");
+          const arr = doc.splitTextToSize(txt, c.w-6);
+          return (arr.length ? arr : [""]).map(s => [{text:s, bold:!!c.bold}]);
+        });
+        const maxLines = Math.max(1, ...cellLines.map(a => a.length));
+        const rowH = Math.max(15, maxLines*LH + 4);
+
+        if (y + rowH > pageH - M){ doc.addPage(); y = M; }
+        // Borda externa da linha
+        doc.setDrawColor(...BORDER); doc.setLineWidth(0.3);
+        doc.rect(M, y, usableW, rowH);
+
+        // 2ª passada: desenhar
+        let xx = M;
+        cols.forEach((c, ci) => {
+          if (xx > M) doc.line(xx, y, xx, y+rowH);
+          const lines = cellLines[ci];
+          const totalH = lines.length * LH;
+          const baseY = y + (rowH - totalH)/2 + LH*0.8;  // baseline da 1ª linha (centralizada vertical)
+          lines.forEach((tokens, li) => {
+            const lineY = baseY + li*LH;
+            if (c.align === "left"){
+              // tokens da esquerda para a direita, alternando bold/normal
+              let drawX = xx + 4;
+              tokens.forEach(tk => {
+                doc.setFont("helvetica", tk.bold?"bold":"normal");
+                doc.text(tk.text, drawX, lineY);
+                drawX += doc.getTextWidth(tk.text);
+              });
+            } else {
+              // center / right — join e desenha de uma vez
+              const fullText = tokens.map(t=>t.text).join("");
+              doc.setFont("helvetica", (tokens.some(t=>t.bold) || c.bold) ? "bold" : "normal");
+              const tx = c.align==="right" ? xx+c.w-4 : xx+c.w/2;
+              doc.text(fullText, tx, lineY, {align: c.align});
+            }
+          });
+          xx += c.w;
+        });
+        y += rowH;
+      });
+      y += 4;
+    });
+
+    // ===== Observações =====
+    if (s.observacoes && s.observacoes.trim()){
+      if (y + 60 > pageH - M){ doc.addPage(); y = M; }
+      y += 8;
+      doc.setFont("helvetica","italic"); doc.setFontSize(8.5); doc.setTextColor(40);
+      const lines = doc.splitTextToSize(s.observacoes, usableW);
+      lines.forEach(line => { if (y > pageH-M-30){ doc.addPage(); y = M; } doc.text(line, M, y); y += 11; });
+      doc.setTextColor(0);
+    }
+
+    // ===== Assinatura =====
+    if (y > pageH - 90){ doc.addPage(); y = M; }
+    y = Math.max(y + 30, pageH - 90);
+    doc.setDrawColor(0); doc.setLineWidth(0.4);
+    doc.line(pageW/2 - 130, y, pageW/2 + 130, y);
+    y += 14;
+    doc.setFont("helvetica","bold"); doc.setFontSize(11);
+    doc.text(s.respNome || "", pageW/2, y, {align:"center"});
+    y += 13;
+    doc.setFontSize(10);
+    doc.text(s.respCargo || "", pageW/2, y, {align:"center"});
+
+    // Numeração de páginas
+    const total = doc.internal.getNumberOfPages();
+    for (let i=1; i<=total; i++){
+      doc.setPage(i);
+      doc.setFont("helvetica","italic"); doc.setFontSize(8); doc.setTextColor(100);
+      doc.text(`Pag. ${i} de ${total}`, pageW - M, pageH - 14, {align:"right"});
+    }
+
+    const fname = `Escala_${(s.nome||'operacao').replace(/[^\w\-]/g,'_').substring(0,40)}.pdf`;
+    doc.save(fname);
+    toast("PDF gerado!");
+  },
+  // Quebra um array de tokens (com flag bold) em linhas que cabem em maxW.
+  // Retorna array de linhas; cada linha = array de tokens. Tokens individuais maiores que maxW
+  // são quebrados via splitTextToSize preservando o bold.
+  _wrapTokens(doc, tokens, maxW, fontSize){
+    if (!tokens || !tokens.length) return [[{text:"",bold:false}]];
+    const lines = [];
+    let cur = []; let curW = 0;
+    doc.setFont("helvetica","normal"); doc.setFontSize(fontSize);
+    const spaceW = doc.getTextWidth(" ");
+    const measure = t => { doc.setFont("helvetica", t.bold?"bold":"normal"); doc.setFontSize(fontSize); return doc.getTextWidth(t.text); };
+
+    tokens.forEach(t => {
+      const w = measure(t);
+      const sep = cur.length ? spaceW : 0;
+      if (curW + sep + w <= maxW){
+        if (sep) cur.push({text:" ", bold:t.bold});
+        cur.push(t); curW += sep + w;
+      } else {
+        if (cur.length) lines.push(cur);
+        if (w > maxW){
+          // Token muito grande — quebra preservando bold
+          doc.setFont("helvetica", t.bold?"bold":"normal"); doc.setFontSize(fontSize);
+          const pieces = doc.splitTextToSize(t.text, maxW);
+          pieces.forEach((p, idx) => {
+            if (idx < pieces.length-1) lines.push([{text:p, bold:t.bold}]);
+            else { cur = [{text:p, bold:t.bold}]; curW = doc.getTextWidth(p); }
+          });
+        } else {
+          cur = [t]; curW = w;
+        }
+      }
+    });
+    if (cur.length) lines.push(cur);
+    return lines.length ? lines : [[{text:"",bold:false}]];
+  },
+
+  drawBanner(doc, x, y, w, h, color, text, fontSize, bold=true, align="center", padX=6){
+    doc.setFillColor(...color);
+    doc.setDrawColor(150,135,80); doc.setLineWidth(0.5);
+    doc.rect(x, y, w, h, "FD");
+    doc.setFont("helvetica", bold?"bold":"normal"); doc.setFontSize(fontSize); doc.setTextColor(0);
+    const tx = align==="left" ? x+padX : (align==="right" ? x+w-padX : x+w/2);
+    doc.text(text, tx, y + h*0.66, { align });
+  },
+
+  /* ====== Persistência em JSON ====== */
+  salvarJson(){
+    if (!GerarEscala.state.nome && !GerarEscala.state.dias.length){
+      toast("Nada para salvar","error"); return;
+    }
+    const json = JSON.stringify(GerarEscala.state, null, 2);
+    downloadFile(new Blob([json],{type:"application/json"}), `escala_${(GerarEscala.state.nome||'rascunho').replace(/[^\w\-]/g,'_')}.json`);
+    toast("Rascunho salvo!");
+  },
+  carregarJson(ev){
+    const f = ev.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try{
+        const data = JSON.parse(r.result);
+        if (typeof data !== "object" || !Array.isArray(data.dias)) throw new Error("JSON inválido");
+        GerarEscala.state = Object.assign({nome:"",naed:"",ini:"",fim:"",respNome:"",respCargo:"",observacoes:"",dias:[]}, data);
+        GerarEscala.init();
+        toast("Rascunho carregado!");
+      } catch(e){ toast("Erro: "+e.message,"error"); }
+    };
+    r.readAsText(f);
+    ev.target.value = "";
+  }
+};
+
+/* ===================== RELATORIO ===================== */
+const Relatorio = {
+  init(){
+    // Populate selects
+    const evts = exec("SELECT EventoId, EventoDesc, EventoDtaInicio FROM tbEvento ORDER BY EventoDtaInicio DESC");
+    $("rep-ev-evento").innerHTML = evts.length
+      ? `<option value="__ALL__">📆 TODOS OS EVENTOS (somar horas por policial)</option>` +
+        evts.map(e => `<option value="${e.EventoId}">${escapeHtml(e.EventoDesc)} — ${formatDateBr(e.EventoDtaInicio)}</option>`).join("")
+      : `<option value="">(nenhum evento cadastrado)</option>`;
+    Relatorio.loadEventoOpms();
+    $("rep-ev-evento").onchange = () => Relatorio.loadEventoOpms();
+    const opms = exec("SELECT OpmId, COALESCE(OpmSigla,OpmDesc) s FROM tbOPM ORDER BY s");
+    $("rep-pe-opm").innerHTML = `<option value="">Todas as OPMs</option>` +
+      opms.map(o => `<option value="${o.OpmId}">${escapeHtml(o.s)}</option>`).join("");
+    // Default period = current month
+    const now = new Date();
+    const ini = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10);
+    const fim = new Date(now.getFullYear(), now.getMonth()+1, 0).toISOString().slice(0,10);
+    if (!$("rep-pe-ini").value) $("rep-pe-ini").value = ini;
+    if (!$("rep-pe-fim").value) $("rep-pe-fim").value = fim;
+    Relatorio.show("rep-evento");
+  },
+  loadEventoOpms(){
+    const ev = $("rep-ev-evento").value;
+    if (!ev){ $("rep-ev-opm").innerHTML = `<option value="">Todas as OPMs do evento</option>`; return; }
+    let opms;
+    if (ev === "__ALL__"){
+      // Todas as OPMs que aparecem em qualquer evento
+      opms = exec(`SELECT DISTINCT o.OpmId, COALESCE(o.OpmSigla,o.OpmDesc) s
+        FROM tbOpmEvento oe JOIN tbOPM o ON o.OpmId=oe.OpmId ORDER BY s`);
+    } else {
+      opms = exec(`SELECT o.OpmId, COALESCE(o.OpmSigla,o.OpmDesc) s
+        FROM tbOpmEvento oe JOIN tbOPM o ON o.OpmId=oe.OpmId WHERE oe.EventoId=? ORDER BY s`,[ev]);
+    }
+    const lbl = ev==="__ALL__" ? "Todas as OPMs (de todos eventos)" : "Todas as OPMs do evento";
+    $("rep-ev-opm").innerHTML = `<option value="">${lbl}</option>` +
+      opms.map(o => `<option value="${o.OpmId}">${escapeHtml(o.s)}</option>`).join("");
+  },
+  show(id){
+    document.querySelectorAll(".rep-pane").forEach(p => p.style.display="none");
+    document.querySelectorAll("#page-relatorio .tab").forEach(t => t.classList.remove("active"));
+    const pane = $(id); if (pane) pane.style.display="block";
+    const tab = document.querySelector(`#page-relatorio .tab[data-rep="${id}"]`);
+    if (tab) tab.classList.add("active");
+    if (id === "rep-analitico") Relatorio.renderAnalitico();
+  },
+  renderAnalitico(){
+    const tot = exec("SELECT COUNT(*) c FROM tbEfetivoPM")[0].c;
+    const rows = exec(`SELECT COALESCE(c.PostoGrad,'(sem cargo)') pg, COALESCE(c.TipoMilitar,'-') tm, COUNT(*) q
+      FROM tbEfetivoPM e LEFT JOIN tbCargo c ON c.CargoId=e.Cargo GROUP BY pg,tm ORDER BY q DESC`);
+    $("rep-cargo-body").innerHTML = rows.map(r => `
+      <tr><td><span class="badge">${escapeHtml(r.pg)}</span></td><td>${escapeHtml(r.tm)}</td><td><b>${r.q.toLocaleString("pt-BR")}</b></td>
+      <td style="width:140px"><div style="background:#0b1224;border-radius:5px;height:8px;overflow:hidden"><div style="background:linear-gradient(90deg,#3b82f6,#06b6d4);height:100%;width:${(r.q/tot*100).toFixed(1)}%"></div></div>
+      <span style="font-size:11px;color:var(--muted)">${(r.q/tot*100).toFixed(2)}%</span></td></tr>`).join("");
+    const opms = exec(`SELECT o.OpmSigla, o.OpmDesc, o.OpmMunicipio, COUNT(e.Matricula) ef
+      FROM tbOPM o LEFT JOIN tbEfetivoPM e ON e.OpmId=o.OpmId GROUP BY o.OpmId ORDER BY ef DESC`);
+    $("rep-opm-body").innerHTML = opms.map(r => `
+      <tr><td><span class="badge badge-purple">${escapeHtml(r.OpmSigla||"-")}</span></td>
+      <td>${escapeHtml(r.OpmDesc)}</td><td>${escapeHtml(r.OpmMunicipio||"-")}</td><td><b>${r.ef}</b></td></tr>`).join("");
+    const mun = exec(`SELECT COALESCE(o.OpmMunicipio,'(não informado)') mun, COALESCE(o.OpmRegiao,'-') reg,
+      COUNT(DISTINCT o.OpmId) opms, COUNT(e.Matricula) ef FROM tbOPM o LEFT JOIN tbEfetivoPM e ON e.OpmId=o.OpmId
+      GROUP BY mun,reg ORDER BY ef DESC`);
+    $("rep-mun-body").innerHTML = mun.map(r => `
+      <tr><td><b>${escapeHtml(r.mun)}</b></td><td>${escapeHtml(r.reg)}</td><td>${r.opms}</td><td><b>${r.ef}</b></td></tr>`).join("");
+  },
+
+  /* ====== Construção dos datasets ====== */
+  // Por evento/OPM: agrupa por OPM. Dentro de cada OPM, soma horas por policial.
+  // Quando evId == '__ALL__', considera TODOS os eventos e soma as horas por matrícula
+  // (mesma matrícula em eventos diferentes → 1 linha só com a soma).
+  buildEvento(){
+    const evId = $("rep-ev-evento").value;
+    if (!evId){ toast("Selecione um evento","error"); return null; }
+    const opmId = $("rep-ev-opm").value;
+    const ALL = (evId === "__ALL__");
+
+    // ----- Modo: TODOS OS EVENTOS -----
+    if (ALL){
+      // Pseudo-evento agregado para o cabeçalho do PDF / nome do arquivo
+      const lim = exec(`SELECT MIN(EventoDtaInicio) ini, MAX(COALESCE(EventoDtaFim,EventoDtaInicio)) fim,
+                               COUNT(*) qt FROM tbEvento`)[0];
+      const ev = {
+        EventoId: "__ALL__",
+        EventoDesc: `TODOS OS EVENTOS (${lim.qt})`,
+        EventoDtaInicio: lim.ini,
+        EventoDtaFim: lim.fim
+      };
+
+      // OPMs envolvidas (DISTINCT em todos os eventos), opcionalmente filtrada por OPM específica
+      const opmFilter = opmId ? "WHERE o.OpmId = ?" : "";
+      const params = opmId ? [opmId] : [];
+      const opms = exec(`
+        SELECT DISTINCT o.OpmId, o.OpmDesc, o.OpmSigla, o.OpmMunicipio, o.Comandante, o.Funcao
+        FROM tbOpmEvento oe JOIN tbOPM o ON o.OpmId = oe.OpmId
+        ${opmFilter}
+        ORDER BY o.OpmDesc
+      `, params);
+
+      const groups = opms.map(o => {
+        // Soma horas POR MATRÍCULA, atravessando TODOS OS EVENTOS desta OPM
+        const rows = exec(`
+          SELECT e.Matricula, e.Nome, COALESCE(c.PostoGrad,'-') PostoGrad,
+            SUM(es.EscalaCHDiurna)  CHD,
+            SUM(es.EscalaCHNoturna) CHN,
+            COUNT(DISTINCT oe.EventoId) Eventos
+          FROM tbEscala es
+          JOIN tbOpmEvento oe ON oe.OpmEventoId = es.OpmEventoId
+          JOIN tbEfetivoPM e  ON e.Matricula    = es.Matricula
+          LEFT JOIN tbCargo c ON c.CargoId      = e.Cargo
+          WHERE oe.OpmId = ?
+          GROUP BY e.Matricula, e.Nome, c.PostoGrad
+          ORDER BY e.Nome
+        `, [o.OpmId]);
+        return { opm: o, rows };
+      }).filter(g => g.rows.length > 0);
+
+      return { tipo:"evento", evento: ev, groups, allEvents:true };
+    }
+
+    // ----- Modo: EVENTO ESPECÍFICO -----
+    const ev = exec("SELECT * FROM tbEvento WHERE EventoId=?",[evId])[0];
+    if (!ev){ toast("Evento não encontrado","error"); return null; }
+    const opmFilter = opmId ? "AND oe.OpmId = ?" : "";
+    const params = opmId ? [evId, opmId] : [evId];
+    const opms = exec(`
+      SELECT oe.OpmEventoId, o.OpmId, o.OpmDesc, o.OpmSigla, o.OpmMunicipio, o.Comandante, o.Funcao
+      FROM tbOpmEvento oe JOIN tbOPM o ON o.OpmId = oe.OpmId
+      WHERE oe.EventoId = ? ${opmFilter}
+      ORDER BY o.OpmDesc
+    `, params);
+
+    const groups = opms.map(o => {
+      const rows = exec(`
+        SELECT e.Matricula, e.Nome, COALESCE(c.PostoGrad,'-') PostoGrad,
+          SUM(es.EscalaCHDiurna)  CHD,
+          SUM(es.EscalaCHNoturna) CHN
+        FROM tbEscala es
+        JOIN tbEfetivoPM e ON e.Matricula = es.Matricula
+        LEFT JOIN tbCargo c ON c.CargoId = e.Cargo
+        WHERE es.OpmEventoId = ?
+        GROUP BY e.Matricula, e.Nome, c.PostoGrad
+        ORDER BY e.Nome
+      `, [o.OpmEventoId]);
+      return { opm: o, rows };
+    });
+    return { tipo:"evento", evento: ev, groups, allEvents:false };
+  },
+
+  // Por período: agrupa por OPM. Soma horas por policial em todos os eventos do intervalo.
+  buildPeriodo(){
+    const ini = $("rep-pe-ini").value;
+    const fim = $("rep-pe-fim").value;
+    if (!ini || !fim){ toast("Informe data início e fim","error"); return null; }
+    if (ini > fim){ toast("Data início maior que data fim","error"); return null; }
+    const opmId = $("rep-pe-opm").value;
+
+    const opmFilter = opmId ? "AND o.OpmId = ?" : "";
+    const params = opmId ? [ini, fim, opmId] : [ini, fim];
+
+    const opms = exec(`
+      SELECT DISTINCT o.OpmId, o.OpmDesc, o.OpmSigla, o.OpmMunicipio, o.Comandante, o.Funcao
+      FROM tbOpmEvento oe
+      JOIN tbEvento ev ON ev.EventoId = oe.EventoId
+      JOIN tbOPM o ON o.OpmId = oe.OpmId
+      JOIN tbEscala es ON es.OpmEventoId = oe.OpmEventoId
+      WHERE ev.EventoDtaInicio <= ? AND COALESCE(ev.EventoDtaFim, ev.EventoDtaInicio) >= ? ${opmFilter}
+      ORDER BY o.OpmDesc
+    `, opmId ? [fim, ini, opmId] : [fim, ini]);
+
+    const groups = opms.map(o => {
+      const baseParams = [fim, ini, o.OpmId];
+      const rows = exec(`
+        SELECT e.Matricula, e.Nome, COALESCE(c.PostoGrad,'-') PostoGrad,
+          SUM(es.EscalaCHDiurna)  CHD,
+          SUM(es.EscalaCHNoturna) CHN
+        FROM tbEscala es
+        JOIN tbOpmEvento oe ON oe.OpmEventoId = es.OpmEventoId
+        JOIN tbEvento ev ON ev.EventoId = oe.EventoId
+        JOIN tbEfetivoPM e ON e.Matricula = es.Matricula
+        LEFT JOIN tbCargo c ON c.CargoId = e.Cargo
+        WHERE ev.EventoDtaInicio <= ? AND COALESCE(ev.EventoDtaFim, ev.EventoDtaInicio) >= ?
+          AND oe.OpmId = ?
+        GROUP BY e.Matricula, e.Nome, c.PostoGrad
+        ORDER BY e.Nome
+      `, baseParams);
+      return { opm: o, rows };
+    });
+    return { tipo:"periodo", ini, fim, groups };
+  },
+
+  build(modo){ return modo==="evento" ? Relatorio.buildEvento() : Relatorio.buildPeriodo(); },
+
+  /* ====== Pré-visualização HTML ====== */
+  preview(modo){
+    const data = Relatorio.build(modo);
+    if (!data) return;
+    const targetCard = $(modo==="evento" ? "rep-ev-preview-card" : "rep-pe-preview-card");
+    const target = $(modo==="evento" ? "rep-ev-preview" : "rep-pe-preview");
+    targetCard.style.display = "block";
+    let html = "";
+    if (data.groups.length === 0){
+      target.innerHTML = `<div class="empty">Nenhum lançamento encontrado para os filtros informados</div>`;
+      return;
+    }
+    let totalServidores = 0, totalCHD = 0, totalCHN = 0;
+    data.groups.forEach(g => {
+      const sumD = g.rows.reduce((s,r)=>s+(+r.CHD||0),0);
+      const sumN = g.rows.reduce((s,r)=>s+(+r.CHN||0),0);
+      totalServidores += g.rows.length;
+      totalCHD += sumD; totalCHN += sumN;
+      html += `
+        <div style="background:#0b1224;border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:10px">
+            <div>
+              <span class="badge badge-purple">${escapeHtml(g.opm.OpmSigla||g.opm.OpmDesc)}</span>
+              <b style="margin-left:8px">${escapeHtml(g.opm.OpmDesc)}</b>
+              <span style="color:var(--muted);font-size:12px;margin-left:8px">${escapeHtml(g.opm.OpmMunicipio||"")}</span>
+            </div>
+            <div style="font-size:12px;color:var(--muted)">${g.rows.length} servidores · ${sumD} h diurnas · ${sumN} h noturnas</div>
+          </div>
+          <div style="overflow-x:auto"><table style="width:100%;font-size:12px">
+            <thead><tr><th>Nº</th><th>Cargo</th><th>Matrícula</th><th>Nome</th><th style="text-align:right">H. Extras</th><th style="text-align:right">Adc. Noturno</th></tr></thead>
+            <tbody>${g.rows.map((r,i)=>`<tr>
+              <td>${i+1}</td>
+              <td><span class="badge">${escapeHtml(r.PostoGrad)}</span></td>
+              <td><b>${escapeHtml(r.Matricula)}</b></td>
+              <td>${escapeHtml(r.Nome)}</td>
+              <td style="text-align:right"><b>${(+r.CHD||0)}</b></td>
+              <td style="text-align:right"><b>${(+r.CHN||0)}</b></td>
+            </tr>`).join("")}</tbody>
+          </table></div>
+        </div>`;
+    });
+    html += `<div class="summary-row">
+      <div class="summary-pill">📋 Total de Servidores: <b>${totalServidores}</b></div>
+      <div class="summary-pill">☀️ Horas Extras (D): <b>${totalCHD} h</b></div>
+      <div class="summary-pill">🌙 Adc. Noturno (N): <b>${totalCHN} h</b></div>
+      <div class="summary-pill">⏱️ Total Geral: <b>${totalCHD+totalCHN} h</b></div>
+    </div>`;
+    target.innerHTML = html;
+  },
+
+  /* ====== Helpers de formatação para PDF ====== */
+  weekdayPt(d){
+    const dias = ["domingo","segunda-feira","terça-feira","quarta-feira","quinta-feira","sexta-feira","sábado"];
+    const meses = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+    return `${dias[d.getDay()]}, ${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`;
+  },
+
+  /* ====== Exportação PDF (jsPDF) ====== */
+  exportPdf(modo){
+    const data = Relatorio.build(modo);
+    if (!data) return;
+    if (data.groups.length === 0){ toast("Nenhum dado para exportar","error"); return; }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation:"portrait", unit:"pt", format:"a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const today = Relatorio.weekdayPt(new Date());
+
+    // Título principal — depende do modo
+    const tituloPrincipal = modo === "evento" ? data.evento.EventoDesc
+      : `Período: ${formatDateBr(data.ini)} a ${formatDateBr(data.fim)}`;
+    const subFooter = modo === "evento" ? `Festa do Cuscuz`.replace("Festa do Cuscuz", data.evento.EventoDesc) : `Período ${formatDateBr(data.ini)} - ${formatDateBr(data.fim)}`;
+
+    let firstPageOfDoc = true;
+
+    data.groups.forEach((g, gi) => {
+      // Cabeçalho de cada OPM começa em página nova (exceto a primeira)
+      if (!firstPageOfDoc) doc.addPage();
+      firstPageOfDoc = false;
+
+      Relatorio.drawHeader(doc, g.opm, tituloPrincipal);
+
+      let startY = 165;
+      const sumD = g.rows.reduce((s,r)=>s+(+r.CHD||0),0);
+      const sumN = g.rows.reduce((s,r)=>s+(+r.CHN||0),0);
+
+      const body = g.rows.map((r,i) => [
+        String(i+1),
+        r.PostoGrad || "-",
+        r.Matricula,
+        r.Nome,
+        (+r.CHD || 0) ? String(+r.CHD) : "",
+        (+r.CHN || 0) ? String(+r.CHN) : ""
+      ]);
+
+      doc.autoTable({
+        startY,
+        head: [["Nº","Cargo","Matrícula","NOME","Horas Extras","Adc. Noturno"]],
+        body,
+        styles: { font:"helvetica", fontSize: 9, cellPadding: 4, lineColor:[180,180,180], lineWidth:0.3, textColor:[20,20,20] },
+        headStyles: { fillColor:[245,245,245], textColor:[20,20,20], fontStyle:"bold", halign:"left", lineColor:[120,120,120], lineWidth:0.5 },
+        columnStyles: {
+          0:{cellWidth:30, halign:"center"},
+          1:{cellWidth:75},
+          2:{cellWidth:70, fontStyle:"bold"},
+          3:{cellWidth:"auto"},
+          4:{cellWidth:70, halign:"right", fontStyle:"bold"},
+          5:{cellWidth:70, halign:"right", fontStyle:"bold"}
+        },
+        margin: { left: 40, right: 40 },
+        didDrawPage: (d) => Relatorio.drawFooter(doc, data, g.opm, modo)
+      });
+
+      let y = doc.lastAutoTable.finalY + 4;
+
+      // Linha de totais (alinhada às colunas de horas)
+      doc.setDrawColor(180,180,180); doc.setLineWidth(0.3);
+      doc.line(40, y, pageW-40, y);
+      y += 14;
+      doc.setFont("helvetica","bold"); doc.setFontSize(10);
+      doc.text(String(sumD), pageW-40-70-35, y, { align:"right" });
+      doc.text(String(sumN), pageW-40-5,    y, { align:"right" });
+      y += 22;
+
+      // Total de servidores (centralizado)
+      doc.setFont("helvetica","bold"); doc.setFontSize(11);
+      doc.text("Total de Servidores", pageW/2 - 25, y, { align:"right" });
+      doc.text(String(g.rows.length), pageW/2 + 10, y);
+      y += 30;
+
+      // Data
+      doc.setFont("helvetica","normal"); doc.setFontSize(10);
+      doc.text(today, pageW/2, y, { align:"center" });
+      y += 60;
+
+      // Assinatura — Comandante
+      doc.setFont("helvetica","bold"); doc.setFontSize(11);
+      const cmdName = (g.opm.Comandante || "").trim() || "_____________________________";
+      doc.text(cmdName, pageW/2, y, { align:"center" });
+      y += 14;
+      doc.setFontSize(10);
+      const fun = (g.opm.Funcao||"Comandante").trim();
+      const funCap = fun.charAt(0).toUpperCase() + fun.slice(1).toLowerCase();
+      doc.text(funCap, pageW/2, y, { align:"center" });
+    });
+
+    // Numeração final "Pag. X de N"
+    const total = doc.internal.getNumberOfPages();
+    for (let i=1; i<=total; i++){
+      doc.setPage(i);
+      doc.setFont("helvetica","italic"); doc.setFontSize(9); doc.setTextColor(80);
+      doc.text(`Pag. ${i} de ${total}`, pageW-40, pageH-25, { align:"right" });
+    }
+
+    const fname = modo==="evento"
+      ? `Relatorio_${(data.evento.EventoDesc||"evento").replace(/[^\w\-]/g,"_")}.pdf`
+      : `Relatorio_${data.ini}_a_${data.fim}.pdf`;
+    doc.save(fname);
+    toast("PDF gerado!");
+  },
+
+  drawHeader(doc, opm, titulo){
+    const pageW = doc.internal.pageSize.getWidth();
+    // Brasão
+    try { doc.addImage(LOGO_PMBA_B64, "JPEG", 40, 30, 60, 60); } catch(e){}
+    // Cabeçalho institucional
+    doc.setFont("helvetica","bolditalic"); doc.setFontSize(13);
+    doc.text("POLÍCIA MILITAR DO ESTADO DA BAHIA", pageW/2, 50, { align:"center" });
+    doc.setFontSize(11);
+    doc.text("COMANDO DE OPERAÇÕES POLICIAIS MILITARES", pageW/2, 68, { align:"center" });
+    doc.text((opm.OpmDesc || "").toUpperCase(), pageW/2, 86, { align:"center" });
+    // Título do evento / período
+    doc.setFont("times","bolditalic"); doc.setFontSize(20);
+    doc.text(titulo, pageW/2, 130, { align:"center" });
+  },
+
+  drawFooter(doc, data, opm, modo){
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    doc.setFont("helvetica","italic"); doc.setFontSize(9); doc.setTextColor(80);
+    const txt = modo==="evento"
+      ? `Escala de Serviço : ${data.evento.EventoDesc} - ${(opm.OpmDesc||"").toUpperCase()}`
+      : `Escala de Serviço : Período ${formatDateBr(data.ini)} a ${formatDateBr(data.fim)} - ${(opm.OpmDesc||"").toUpperCase()}`;
+    doc.text(txt, 40, pageH-25);
+    doc.setTextColor(20);
+  },
+
+  /* ====== Exportação Excel (.xls) — formato igual ao valoresreltotal2.xls ====== */
+  exportXls(modo){
+    const data = Relatorio.build(modo);
+    if (!data) return;
+    if (data.groups.length === 0){ toast("Nenhum dado para exportar","error"); return; }
+
+    // Consolida por matrícula (somando horas) — mesmo padrão do exemplo
+    const aggMap = new Map();
+    data.groups.forEach(g => {
+      g.rows.forEach(r => {
+        const k = r.Matricula;
+        if (!aggMap.has(k)) aggMap.set(k, {
+          Matricula: r.Matricula,
+          "Horas Extras": 0,
+          "Adicional Noturno": 0,
+          "POSTO/GRAD": r.PostoGrad || "",
+          NOME: r.Nome
+        });
+        const a = aggMap.get(k);
+        a["Horas Extras"]      += (+r.CHD || 0);
+        a["Adicional Noturno"] += (+r.CHN || 0);
+      });
+    });
+    // No exemplo, célula vazia em vez de zero
+    const rows = Array.from(aggMap.values()).sort((a,b)=>String(a.NOME).localeCompare(String(b.NOME),"pt-BR"))
+      .map(r => ({
+        Matricula: r.Matricula,
+        "Horas Extras":      r["Horas Extras"]      ? r["Horas Extras"]      : "",
+        "Adicional Noturno": r["Adicional Noturno"] ? r["Adicional Noturno"] : "",
+        "POSTO/GRAD":        r["POSTO/GRAD"],
+        NOME:                r.NOME
+      }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows, { header:["Matricula","Horas Extras","Adicional Noturno","POSTO/GRAD","NOME"] });
+    // Larguras aproximadas
+    ws["!cols"] = [{wch:12},{wch:14},{wch:18},{wch:14},{wch:46}];
+    const sheetName = modo==="evento"
+      ? (data.evento.EventoDesc || "Relatorio").substring(0,28)
+      : `${data.ini}_${data.fim}`.substring(0,28);
+    XLSX.utils.book_append_sheet(wb, ws, sheetName.replace(/[^\w\- ]/g,"_") || "Relatorio");
+    const fname = modo==="evento"
+      ? `valoresreltotal_${(data.evento.EventoDesc||"evento").replace(/[^\w\-]/g,"_")}.xls`
+      : `valoresreltotal_${data.ini}_a_${data.fim}.xls`;
+    XLSX.writeFile(wb, fname, { bookType:"xls" });
+    toast("Excel gerado!");
+  }
+};
+
+/* ===================== SQL CONSOLE ===================== */
+const SQL_EX = {
+  1: `SELECT COALESCE(o.OpmSigla,o.OpmDesc) "OPM", o.OpmMunicipio "Município", COUNT(e.Matricula) "Efetivo"
+FROM tbOPM o LEFT JOIN tbEfetivoPM e ON e.OpmId=o.OpmId
+GROUP BY o.OpmId ORDER BY "Efetivo" DESC LIMIT 10;`,
+  2: `SELECT c.PostoGrad "Posto", COUNT(*) "Qtd"
+FROM tbEfetivoPM e JOIN tbCargo c ON c.CargoId=e.Cargo
+WHERE c.TipoMilitar='OFICIAL' GROUP BY c.PostoGrad ORDER BY "Qtd" DESC;`,
+  3: `SELECT o.OpmMunicipio "Município", COUNT(e.Matricula) "Efetivo"
+FROM tbOPM o LEFT JOIN tbEfetivoPM e ON e.OpmId=o.OpmId
+WHERE o.OpmMunicipio IS NOT NULL AND o.OpmMunicipio<>'' GROUP BY o.OpmMunicipio ORDER BY "Efetivo" DESC;`
+};
+const SQLConsole = {
+  example(n){ $("sql-input").value = SQL_EX[n]; },
+  run(){
+    const q = $("sql-input").value.trim();
+    try{
+      const rs = db.exec(q);
+      if (!rs.length){ $("sql-out").innerHTML = `<div class="empty">Consulta executada (sem retorno)</div>`; toast("OK"); return; }
+      const r = rs[0];
+      $("sql-out").innerHTML = `<table><thead><tr>${r.columns.map(c=>`<th>${escapeHtml(c)}</th>`).join("")}</tr></thead><tbody>
+        ${r.values.slice(0,500).map(row=>`<tr>${row.map(v=>`<td>${escapeHtml(v)}</td>`).join("")}</tr>`).join("")}
+      </tbody></table><div style="margin-top:10px;color:var(--muted);font-size:12px">${r.values.length} linhas${r.values.length>500?" (mostrando 500)":""}</div>`;
+      toast("OK");
+    }catch(e){ $("sql-out").innerHTML = `<div style="color:var(--red);padding:14px">${escapeHtml(e.message)}</div>`; }
+  }
+};
+const SQL_NS = SQLConsole; window.SQL = SQL_NS;
+
+/* ===================== BACKUP ===================== */
+const Backup = {
+  download(){
+    const data = db.export();
+    downloadFile(new Blob([data],{type:"application/octet-stream"}), `hextra_${new Date().toISOString().slice(0,10)}.sqlite`);
+    toast("Backup baixado!");
+  },
+  upload(){
+    const f = $("backup-file").files[0];
+    if (!f){ toast("Selecione um arquivo","error"); return; }
+    if (!confirm2("ATENÇÃO: o banco atual será substituído. Continuar?")) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try{
+        db.close();
+        db = new SQL.Database(new Uint8Array(r.result));
+        run("PRAGMA foreign_keys = ON");
+        migrateSchema();
+        toast("Restaurado!"); Dashboard.render();
+        document.querySelector('.nav-item[data-page="dashboard"]').click();
+      }catch(e){ toast("Erro: "+e.message,"error"); }
+    };
+    r.readAsArrayBuffer(f);
+  }
+};
+
+/* ===================== UTIL ===================== */
+function downloadFile(blob, name){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = name; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1000);
+}
+const App = { refresh(){ Dashboard.render(); toast("Atualizado!"); } };
+
+/* boot */
+init();
+</script>
+</body>
+</html>
